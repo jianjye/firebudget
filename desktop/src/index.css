@@ -1,0 +1,177 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --radius: 0.5rem;
+  }
+}
+
+@theme inline {
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+}
+
+@layer base {
+  * {
+    @apply border-slate-700;
+  }
+
+  html {
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    @apply bg-slate-950 text-slate-100;
+    font-family: 'DM Sans Variable', 'DM Sans', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+    line-height: 1.6;
+  }
+
+  h1, h2, h3, h4, h5, h6 {
+    @apply text-slate-50;
+    font-family: 'Outfit Variable', 'Outfit', system-ui, sans-serif;
+    font-weight: 600;
+    letter-spacing: 0;
+    line-height: 1.2;
+  }
+
+  .font-mono {
+    font-family: 'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, monospace;
+  }
+
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    @apply rounded bg-slate-700;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    @apply bg-slate-600;
+  }
+}
+
+@layer components {
+  .surface-gradient-warm {
+    @apply bg-slate-950;
+  }
+
+  .surface-glow-teal {
+    position: relative;
+  }
+
+  .card-base {
+    @apply rounded-lg border border-slate-800 bg-slate-900;
+  }
+
+  .card-elevated {
+    @apply rounded-lg border border-slate-700 bg-slate-800 shadow-lg;
+  }
+
+  .sidebar-bg {
+    @apply border-r border-slate-800 bg-gradient-to-b from-slate-900 to-slate-950;
+  }
+
+  .sidebar-item {
+    @apply flex items-center rounded-xl px-2.5 py-2 text-sm font-medium text-slate-300 transition-colors duration-200 hover:bg-slate-900 hover:text-slate-100;
+  }
+
+  /* Active fill for account rows and the collapsed account rail; keep in sync with .sidebar-item-active. */
+  .sidebar-active-fill {
+    @apply bg-gradient-to-r from-purple-950 to-pink-950 text-purple-300 hover:text-purple-200;
+  }
+
+  .sidebar-item-active {
+    @apply bg-gradient-to-r from-purple-950 to-pink-950 text-purple-300 hover:text-purple-200 border-l-2 border-purple-700;
+    padding-left: 8px;
+  }
+
+  .sidebar-collapsed .sidebar-item-active {
+    border-left: none;
+    margin-left: 0;
+    padding-left: 0;
+  }
+
+  /* A 36px rail icon shows too little of the gradient to read, so the collapsed rail uses one step brighter. */
+  .sidebar-collapsed .sidebar-item-active,
+  .sidebar-collapsed .sidebar-active-fill {
+    @apply from-purple-900 to-pink-900;
+  }
+
+  .pill {
+    @apply inline-flex items-center rounded-full border px-2.5 py-0.5 text-[10px] font-semibold;
+    letter-spacing: 0.02em;
+  }
+
+  .pill-brand {
+    @apply border-purple-800 bg-purple-950 text-purple-300;
+  }
+
+  .pill-accent {
+    @apply border-pink-800 bg-pink-950 text-pink-300;
+  }
+
+  .pill-danger {
+    @apply border-red-800 bg-red-950 text-red-300;
+  }
+
+  .pill-warning {
+    @apply border-amber-800 bg-amber-950 text-amber-300;
+  }
+
+  .page-header {
+    @apply relative overflow-hidden rounded-xl border border-slate-800 bg-slate-900;
+  }
+
+  .page-header::before {
+    @apply absolute left-0 right-0 top-0 h-0.5 bg-gradient-to-r from-purple-600 to-pink-600;
+    content: '';
+  }
+
+  .account-icon {
+    @apply flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-purple-600 to-pink-600 shadow-lg;
+  }
+
+  .account-icon-credit {
+    @apply from-red-500 to-red-700;
+  }
+
+  .account-icon-loan {
+    @apply from-amber-400 to-amber-700;
+  }
+
+  .account-icon-tracking {
+    @apply from-sky-500 to-cyan-600;
+  }
+
+  .text-logo {
+    @apply bg-gradient-to-r from-purple-500 via-pink-600 to-pink-600 bg-clip-text text-transparent;
+  }
+
+  @keyframes fade-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+
+  @keyframes shimmer {
+    0% { background-position: -200% 0; }
+    100% { background-position: 200% 0; }
+  }
+
+  .animate-fade-in {
+    animation: fade-in 0.3s ease-out;
+  }
+
+  .elevation-3 {
+    @apply border border-slate-700 shadow-xl;
+  }
+}

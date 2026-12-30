@@ -1,0 +1,54 @@
+# Dependencies, build and coverage output
+node_modules
+dist
+target
+coverage
+coverage-rust
+tmp
+*.log
+*.local
+*.dmg
+tsconfig.tsbuildinfo
+
+# Environment and secrets files (including .env.example: add one
+# deliberately with git add -f)
+.env
+.env.*
+*.env
+.envrc
+.npmrc
+*.pem
+*.key
+*.p8
+*.p12
+
+# Local budget databases, backups and statement files. CSV and PDF are not
+# ignored globally because tracked test fixtures use them; keep statements
+# out of the tree instead.
+*.sqlite*
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.firebudget-backup
+*.ofx
+*.qfx
+*.qif
+*.xlsx
+references/
+/data/
+/local-data/
+/desktop/data/
+
+# Local agent scratch files
+task_plan.md
+findings.md
+progress.md
+
+# Editor and OS metadata (desktop/.gitignore keeps desktop/.vscode/extensions.json)
+/.vscode/
+.idea/
+.DS_Store
+
+# Local Claude Code settings
+.claude/
