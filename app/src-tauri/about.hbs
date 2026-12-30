@@ -1,0 +1,12 @@
+Rust crates used by FireBudget
+==============================
+{{!-- Licenses that need no attribution in compiled binaries are left out:
+      0BSD, Unlicense, CC0-1.0, Zlib (source distributions only), BSL-1.0 (object code exempt). --}}
+{{#each licenses}}{{#unless (eq id "0BSD")}}{{#unless (eq id "Unlicense")}}{{#unless (eq id "CC0-1.0")}}{{#unless (eq id "Zlib")}}{{#unless (eq id "BSL-1.0")}}
+
+{{{name}}}
+{{#each used_by}}  - {{crate.name}}
+{{/each}}
+
+{{{text}}}
+{{/unless}}{{/unless}}{{/unless}}{{/unless}}{{/unless}}{{/each}}

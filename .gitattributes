@@ -1,0 +1,6 @@
+# Never convert line endings in this repository. Some files have CRLF
+# line endings on purpose (the bundled third-party licence notices and the YNAB import
+# fixtures). With -text, git stores and checks out every file exactly as
+# written, whatever core.autocrlf or core.eol say; diff and merge still detect
+# binary files themselves.
+* -text

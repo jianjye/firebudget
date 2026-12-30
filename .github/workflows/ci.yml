@@ -1,0 +1,74 @@
+# Runs the desktop app's checks: typecheck, unit tests, frontend build,
+# Rust tests and cargo check (`npm run check` in app/).
+#
+# The real-app end-to-end suite (`npm run test:e2e`) is not run in CI.
+#
+# Safe for pull requests from forks: it uses the `pull_request` trigger (not
+# `pull_request_target`), a read-only token, no secrets, and does not keep the
+# token in the checkout.
+
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  check:
+    name: Desktop checks
+    # macOS 26 on Apple Silicon (arm64), the platform the app targets.
+    runs-on: macos-26
+    timeout-minutes: 60
+    env:
+      CARGO_TERM_COLOR: always
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      # Rust (stable, with rustup) is preinstalled on GitHub's macOS runners.
+      - name: Show toolchain versions
+        id: rustc
+        run: |
+          node --version
+          npm --version
+          rustc --version
+          cargo --version
+          echo "version=$(rustc -Vv | shasum -a 256 | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Rust build
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            app/src-tauri/target
+          key: cargo-${{ runner.os }}-${{ runner.arch }}-${{ steps.rustc.outputs.version }}-${{ hashFiles('app/src-tauri/Cargo.lock') }}
+          restore-keys: |
+            cargo-${{ runner.os }}-${{ runner.arch }}-${{ steps.rustc.outputs.version }}-
+
+      - name: Install npm dependencies
+        run: npm ci
+
+      - name: Run checks
+        run: npm run check && npm run typecheck:e2e

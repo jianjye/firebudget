@@ -1,0 +1,583 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>FireBudget Recurring Transactions Specification</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #08090f;
+        --panel: #11131b;
+        --panel-soft: #171a24;
+        --border: #2c303d;
+        --text: #f5f7fb;
+        --muted: #9ba2b4;
+        --soft: #c5cad7;
+        --brand: #8b5cf6;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--text);
+        font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        line-height: 1.5;
+      }
+
+      main {
+        max-width: 1180px;
+        margin: 0 auto;
+        padding: 32px 24px 56px;
+      }
+
+      header {
+        margin-bottom: 24px;
+      }
+
+      h1,
+      h2,
+      h3 {
+        margin: 0;
+        letter-spacing: 0;
+      }
+
+      h1 {
+        font-size: 28px;
+        line-height: 1.15;
+      }
+
+      h2 {
+        font-size: 16px;
+        margin-bottom: 12px;
+      }
+
+      h3 {
+        color: var(--soft);
+        font-size: 13px;
+        margin: 16px 0 0;
+      }
+
+      p {
+        margin: 8px 0 0;
+        color: var(--muted);
+      }
+
+      ul {
+        margin: 10px 0 0;
+        padding-left: 20px;
+        color: var(--muted);
+      }
+
+      ol {
+        margin: 10px 0 0;
+        padding-left: 28px;
+        color: var(--muted);
+      }
+
+      li + li {
+        margin-top: 6px;
+      }
+
+      .implementation-checklist {
+        display: grid;
+        gap: 8px;
+      }
+
+      .implementation-checklist li {
+        padding-left: 4px;
+      }
+
+      .implementation-checklist label {
+        display: grid;
+        grid-template-columns: 18px 1fr;
+        gap: 10px;
+        align-items: start;
+      }
+
+      .implementation-checklist input {
+        width: 14px;
+        height: 14px;
+        margin: 4px 0 0;
+        accent-color: var(--brand);
+      }
+
+      .implementation-checklist span {
+        min-width: 0;
+      }
+
+      code {
+        color: var(--soft);
+        background: var(--panel-soft);
+        border: 1px solid var(--border);
+        border-radius: 4px;
+        padding: 1px 5px;
+      }
+
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 16px;
+      }
+
+      .panel {
+        border: 1px solid var(--border);
+        background: var(--panel);
+        border-radius: 8px;
+        padding: 18px;
+      }
+
+      .panel.full {
+        grid-column: 1 / -1;
+      }
+
+      .legend {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        margin-top: 16px;
+      }
+
+      .pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        border: 1px solid var(--border);
+        background: var(--panel-soft);
+        border-radius: 999px;
+        padding: 6px 10px;
+        color: var(--soft);
+        font-size: 13px;
+      }
+
+      .mermaid {
+        margin-top: 10px;
+        border-radius: 6px;
+        background: #0f1118;
+        padding: 16px;
+        overflow-x: auto;
+      }
+
+      @media (max-width: 880px) {
+        .grid {
+          grid-template-columns: 1fr;
+        }
+
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1>Recurring Transactions Specification</h1>
+        <p>
+          Product and implementation contract for recurring regular transactions and transfers in the FireBudget desktop app.
+        </p>
+        <div class="legend" aria-label="Concept legend">
+          <span class="pill">One recurring group inside Transactions</span>
+          <span class="pill">Regular transactions and transfers</span>
+          <span class="pill">Local due sweep; no background service</span>
+        </div>
+      </header>
+
+      <section class="grid">
+        <article class="panel full">
+          <h2>Product Contract</h2>
+          <ul>
+            <li>Recurring is a property of the existing transaction editor, not a separate mode or page.</li>
+            <li>The Transactions table has one collapsible recurring group above normal transaction rows and shows one next occurrence per active rule.</li>
+            <li>Projected rows do not affect balances, budgets, clearing, or reconciliation. Generated rows are normal uncleared transactions.</li>
+            <li>Both regular transactions and transfers are supported. Transfers always use the existing transfer domain.</li>
+            <li>The app materializes due occurrences on startup, resume, or date rollover; it does not require an OS background service.</li>
+            <li>Stopping recurrence keeps the rule and its occurrence history, but excludes it from future projection and materialization.</li>
+            <li>A rule may have an optional end date (inclusive). No occurrence after it is projected or materialized; the rule then shows as Ended until its end date is changed or cleared, or it is stopped.</li>
+            <li>Bank imports match a single eligible generated transaction. Ambiguous or unmatched rows remain separate imports and are never merged automatically.</li>
+          </ul>
+        </article>
+
+        <article class="panel full">
+          <h2>Required User Actions</h2>
+          <ol>
+            <li><strong>Create a regular schedule:</strong> enter the normal transaction fields, enable Repeat from the date control, choose a cadence and start date, preview the next three dates, then save or cancel.</li>
+            <li><strong>Create a recurring transfer:</strong> choose source and destination accounts, amount, memo, cadence, and start date; each generated occurrence creates one linked transfer pair.</li>
+            <li><strong>Make an existing entry recurring:</strong> enable Repeat while editing an existing transaction or transfer pair; the existing entry becomes the first occurrence without duplication.</li>
+            <li><strong>Review upcoming entries:</strong> expand or collapse the recurring group and inspect each rule's next date, cadence, amount, accounts, category, and blocked state.</li>
+            <li><strong>Edit future entries:</strong> edit the projected row; saved changes affect the next and future occurrences only, never generated history.</li>
+            <li><strong>Enter an occurrence early:</strong> choose Enter transaction from the projected row actions; create one transaction or transfer pair for its scheduled date and advance the rule once.</li>
+            <li><strong>Stop recurring:</strong> confirm that future occurrences will stop while previously generated transactions remain unchanged.</li>
+            <li><strong>Skip a generated occurrence:</strong> delete the generated transaction or transfer pair through the normal deletion flow; the rule keeps its already-advanced next date.</li>
+            <li><strong>Edit generated entries:</strong> use the normal transaction editor; changes affect only that transaction or transfer pair.</li>
+            <li><strong>Review catch-up:</strong> see missed occurrences generated with their original scheduled dates and acknowledge a persistent warning if the safety cap is reached.</li>
+            <li><strong>Resolve a closed account:</strong> see which account blocks the rule, then edit the schedule, reopen the account, or stop recurring.</li>
+            <li><strong>Handle category deletion:</strong> choose a replacement category or cancel; replacement moves all affected regular recurring rules before deletion.</li>
+          </ol>
+        </article>
+
+        <article class="panel full">
+          <h2>User Journey</h2>
+          <pre class="mermaid">
+flowchart TD
+  A["Add or edit transaction"] --> B["Open date control and enable Repeat"]
+  B --> C["Choose cadence and preview next three dates"]
+  C --> D{"Regular or transfer?"}
+  D -->|Regular| E["Set account, category, payee, memo, amount"]
+  D -->|Transfer| F["Set source account, destination account, memo, amount"]
+  E --> G["Save"]
+  F --> G
+  G --> H{"Existing entry?"}
+  H -->|Yes| I["Use existing row or pair as first occurrence"]
+  H -->|No, future start| J["Save rule and show projected row"]
+  H -->|No, due start| K["Generate all due occurrences atomically"]
+  I --> L["Show next occurrence in recurring group"]
+  J --> L
+  K --> L
+  L --> M{"User action"}
+  M -->|Edit schedule| N["Update next and future occurrences"]
+  M -->|Enter early| O["Generate one occurrence and advance once"]
+  M -->|Stop recurring| P["Mark rule stopped and preserve generated history"]
+  M -->|Account closed| Q["Show blocked state; do not generate or advance"]
+          </pre>
+        </article>
+
+        <article class="panel">
+          <h2>Terminology</h2>
+          <ul>
+            <li><code>Recurring rule</code>: the saved schedule and transaction fields. A stopped rule remains stored for history but is no longer active.</li>
+            <li><code>Projected row</code>: the pending row shown in the recurring section before a transaction exists.</li>
+            <li><code>Occurrence</code>: one stable scheduled date for a rule; it can generate one regular transaction or a paired transfer.</li>
+            <li><code>Generated transaction</code>: the real transaction, or transfer pair, created from an occurrence by the due-date sweep or manual entry.</li>
+            <li>Materializing a projected row always creates a generated transaction and advances <code>next_date</code> to the next cadence date.</li>
+            <li>Editing a projected row edits the recurring rule and affects future generated transactions only.</li>
+            <li>Editing a generated transaction edits only that transaction.</li>
+            <li>Existing generated transactions are never changed by later recurring-rule edits.</li>
+          </ul>
+        </article>
+
+        <article class="panel">
+          <h2>Data Model</h2>
+          <p>
+            Store the recurring rule separately, create one stable occurrence per scheduled date, and link generated transactions back to that occurrence. A transfer occurrence can link both sides of the generated pair.
+          </p>
+          <pre class="mermaid">
+erDiagram
+  ledgers ||--o{ recurring_transactions : owns
+  ledgers ||--o{ recurring_occurrences : owns
+  accounts ||--o{ recurring_transactions : sources
+  accounts ||--o{ recurring_transactions : destinations
+  categories ||--o{ recurring_transactions : categorizes
+  recurring_transactions ||--o{ recurring_occurrences : schedules
+  recurring_occurrences ||--o{ transactions : generates
+
+  recurring_transactions {
+    string id
+    string ledger_id
+    string rule_kind
+    string source_account_id
+    string destination_account_id
+    string category_id
+    string payee
+    string memo
+    integer amount_minor
+    string start_date
+    string next_date
+    integer interval_count
+    string interval_unit
+    integer anchor_day
+    boolean anchor_is_month_end
+    string end_date
+    datetime stopped_at
+    integer revision
+    datetime created_at
+    datetime updated_at
+  }
+
+  recurring_occurrences {
+    string id
+    string ledger_id
+    string recurring_transaction_id
+    string scheduled_date
+    datetime created_at
+  }
+
+  transactions {
+    string id
+    string account_id
+    string category_id
+    integer amount_minor
+    string date
+    string recurring_occurrence_id
+  }
+          </pre>
+        </article>
+
+        <article class="panel">
+          <h2>Identity And Idempotency</h2>
+          <ul>
+            <li>Generated transactions need a stable occurrence identity separate from the editable transaction date.</li>
+            <li>Create a <code>recurring_occurrences</code> row with a unique constraint on <code>recurring_transaction_id</code> plus <code>scheduled_date</code>.</li>
+            <li>Add nullable <code>transactions.recurring_occurrence_id</code>. A regular occurrence links one transaction; a transfer occurrence links both paired transactions.</li>
+            <li>If a generated transaction date is edited later, the occurrence's original <code>scheduled_date</code> remains unchanged for duplicate prevention.</li>
+            <li>The occurrence keeps a non-null rule reference. Stopping recurrence sets <code>stopped_at</code> instead of physically deleting the rule.</li>
+            <li>Physical rule deletion happens only as part of ledger deletion, preserving historical identity during normal use.</li>
+            <li>Rule updates use an expected <code>revision</code> so a stale editor cannot overwrite a <code>next_date</code> advanced by the sweep.</li>
+            <li>Database checks enforce valid rule kinds, cadence units, positive intervals, anchor ranges, and regular-versus-transfer field combinations.</li>
+            <li>Ledger deletion cascades recurring data. Account references remain while accounts are closed, and category deletion must reassign both active and stopped rules first.</li>
+            <li>Indexes cover due-rule lookup, account/category dependencies, occurrence uniqueness, and transaction-to-occurrence lookup.</li>
+          </ul>
+        </article>
+
+        <article class="panel">
+          <h2>Scheduling And Materialization Rules</h2>
+          <ul>
+            <li>A future start saves only the rule. A due start atomically saves the rule, generates all due occurrences, and advances <code>next_date</code>.</li>
+            <li>Enabling Repeat on an existing transaction or transfer pair uses it as the first occurrence and never creates a duplicate.</li>
+            <li>When the app is closed, no future transactions are created.</li>
+            <li>When the app opens or resumes, run one centralized due-recurring sweep before listing transactions. A date-change check handles an app left open across midnight.</li>
+            <li>If <code>next_date</code> is due, create the transaction with the original due date, not today's date.</li>
+            <li>For example: saved on June 6 with <code>next_date = 2026-06-10</code>; the first startup or resume on or after June 10 creates a June 10 transaction and advances <code>next_date</code> to July 10.</li>
+            <li>Create every missed occurrence up to today deterministically; never create only one more occurrence on each table refresh.</li>
+            <li>Process due rules in <code>next_date</code>, then rule-ID order. Materialize all due occurrences for one rule in one database transaction before continuing.</li>
+            <li>Apply a global defensive cap of 100 generated occurrences across one sweep. A large backlog may consume the remaining cap; later rules stay due and continue on Retry or the next lifecycle sweep.</li>
+            <li>For the first version, Rust computes <code>today</code> from the OS-local calendar through an injectable clock. The frontend does not supply an authoritative date.</li>
+            <li>Calculate month and year dates from the original <code>start_date</code> anchor, never only from the previously clamped result.</li>
+            <li>Jan 31 monthly becomes Feb 28/29 and then Mar 31 because the original date was month-end.</li>
+            <li>Jan 30 monthly becomes Feb 28/29 and then Mar 30 because its original day remains 30.</li>
+            <li>Feb 29 yearly becomes Feb 28 in non-leap years and returns to Feb 29 in leap years.</li>
+            <li>Persist the anchor day and whether the original date was month-end; preview the next three dates before saving.</li>
+            <li>Generated regular transactions and both sides of generated transfers start uncleared.</li>
+            <li>When <code>end_date</code> is set, never materialize or project an occurrence dated after it. The occurrence on the end date still happens; an end date between occurrences ends on the earlier one. The next-dates preview omits dates after it.</li>
+          </ul>
+        </article>
+
+        <article class="panel full">
+          <h2>Due-Date Sweep</h2>
+          <p>
+            The sweep is an idempotent backend operation. Running it more than once should not duplicate transactions for the same rule and due date.
+          </p>
+          <pre class="mermaid">
+sequenceDiagram
+  participant App as Startup, Resume, or Date Rollover
+  participant Cmd as Tauri Command
+  participant Domain as Recurring Domain
+  participant RecRepo as Recurring Repository
+  participant OccRepo as Occurrence Repository
+  participant TxnRepo as Transaction Repository
+  participant Transfer as Transfer Domain
+
+  App->>Cmd: materialize_due_recurring_transactions(ledger_id)
+  Cmd->>Domain: compute OS-local today and materialize due rules
+  Domain->>RecRepo: list unstopped rules where next_date &lt;= today and not past end_date, ordered by date and ID
+  Domain->>Domain: initialize global remaining cap to 100
+  loop each due rule while cap remains
+    alt source or destination account is closed
+      Domain->>Domain: record blocked rule and leave next_date unchanged
+    else account is open
+      Domain->>Domain: begin one rule transaction
+      loop while next_date is due and cap remains
+        Domain->>OccRepo: insert unique occurrence for rule_id and scheduled_date
+        alt occurrence is new and rule is regular
+          Domain->>TxnRepo: create linked uncleared transaction in current transaction
+        else occurrence is new and rule is transfer
+          Domain->>Transfer: create linked pair in current transaction
+        else occurrence already exists
+          Domain->>Domain: verify linked rows; do not generate a duplicate
+        end
+        Domain->>RecRepo: advance next_date from cadence anchor
+      end
+      Domain->>Domain: batch derived recalculation and commit rule transaction
+    end
+  end
+  Domain-->>Cmd: generated count, blocked or failed rules, and has_more_due
+  Cmd-->>App: continue loading transaction table
+          </pre>
+        </article>
+
+        <article class="panel full">
+          <h2>Lifecycle And Financial Rules</h2>
+          <h3>Stop and skip</h3>
+          <ul>
+            <li>There is no <code>paused</code> field. An optional <code>end_date</code> (inclusive) ends a rule on a date; setting, shortening or clearing it never touches entered rows.</li>
+            <li>To stop future occurrences, set <code>stopped_at</code>. Stopped rules are excluded from active and due queries.</li>
+            <li>Stopping recurrence does not delete the rule, its occurrences, or generated transactions. Existing transactions remain normal transaction history.</li>
+            <li>To skip one occurrence after it is generated, delete that generated transaction. The recurring rule keeps its already-advanced <code>next_date</code>.</li>
+          </ul>
+          <h3>Accounts and categories</h3>
+          <ul>
+            <li>Category delete counts recurring rules in the same dependency check as transactions and budget assignments.</li>
+            <li>If delete already moves transactions and budget assignments to another category, move regular recurring rules to that category too.</li>
+            <li>If no replacement category is selected, block deletion when recurring rules still reference the category.</li>
+            <li>Hidden categories can remain valid, but the recurring row should display the same hidden-category treatment as normal transactions.</li>
+            <li>Recurring transfers do not store transfer categories or transfer type. Those values are derived from current source/destination account types by the existing transfer domain.</li>
+            <li>Closing either a source or destination account does not delete recurring rules and should not block. The due-date sweep skips those rules until both accounts are open or the user edits or stops the rule.</li>
+          </ul>
+          <h3>Balances, budgets, and reconciliation</h3>
+          <ul>
+            <li>Projected recurring rows do not affect budget activity, balances, cleared totals, or reconciliation.</li>
+            <li>Projected recurring rows cannot be cleared or reconciled because they are not actual transactions.</li>
+            <li>Generated transactions start uncleared and affect budgets exactly like normal transactions using the entered account, category, date, and transfer rules.</li>
+            <li>Generated recurring transfers use the existing transfer domain so paired rows, derived transfer type, transfer categories, and budget impact remain consistent.</li>
+            <li>Deleting or merging a budget category should update recurring rule references to the replacement category before future projected rows are shown.</li>
+            <li>Budget assignment edits do not change recurring rules unless the underlying category is deleted or merged.</li>
+            <li>Regular tracking-account transactions must follow the financial-domain rule that they do not affect budgets; recurring generation must reuse that corrected behavior.</li>
+          </ul>
+          <h3>Imports</h3>
+          <ul>
+            <li>CSV import checks uncleared generated transactions without an <code>import_id</code> before inserting a new row.</li>
+            <li>A candidate must match ledger, account, signed amount, and a date within three calendar days. An exact single candidate is updated with the import record rather than duplicated.</li>
+            <li>Ambiguous or unmatched candidates are imported as separate normal transactions so the user can resolve any possible duplicate from the Transactions table; they are never merged automatically.</li>
+          </ul>
+        </article>
+
+        <article class="panel full">
+          <h2>Technical Contracts</h2>
+          <ul>
+            <li><strong>Transaction boundary:</strong> regular and transfer creation expose reusable in-transaction materializers. The normal commands and recurring orchestration own the outer database transaction.</li>
+            <li><strong>Atomic rule batch:</strong> occurrence insertion, generated rows or pairs, <code>next_date</code> advancement, and batched derived financial recalculation commit together for one rule.</li>
+            <li><strong>Failure isolation:</strong> one failed or blocked rule does not roll back successfully materialized occurrences from other rules. Return blocked and failed rule IDs for the UI.</li>
+            <li><strong>Transfer integrity:</strong> a regular occurrence links to at most one transaction; a transfer occurrence links to exactly two rows sharing one transfer-pair ID.</li>
+            <li><strong>Conversions:</strong> converting a generated regular transaction to a transfer carries its occurrence ID to both new rows; converting back carries it to the remaining regular row.</li>
+            <li><strong>Rule kind:</strong> an existing recurring rule cannot switch between regular and transfer. Stop it and create a new rule instead.</li>
+            <li><strong>Frontend types:</strong> projected rows are not <code>Transaction</code> objects. Use separate rule, projected-row, and materialization-result types.</li>
+            <li><strong>Lifecycle coordinator:</strong> one frontend coordinator triggers the sweep after active-ledger load, window focus or visibility return, and local midnight, with equivalent mock behavior.</li>
+            <li><strong>Database upgrades:</strong> migrations are transactional, and restored backup databases are migrated before they replace the live database.</li>
+          </ul>
+        </article>
+
+        <article class="panel full">
+          <h2>Interaction States</h2>
+          <ul>
+            <li>Use user-facing labels such as <strong>Recurring</strong>, <strong>Edit schedule</strong>, <strong>Enter transaction</strong>, and <strong>Stop recurring</strong>; keep occurrence and materialization as implementation terms.</li>
+            <li>Show compact skeleton rows while recurring rules load. If loading fails, keep normal transactions usable and show an inline Retry action.</li>
+            <li>Preserve all entered values after validation or save failure and show field-level errors plus a save error.</li>
+            <li>A blocked row must identify the closed account without relying on color and keep Edit schedule and Stop recurring available.</li>
+            <li>When catch-up reaches the safety cap, show a persistent warning that more entries remain and provide a retry path.</li>
+            <li>All recurring controls and row actions must support keyboard navigation, visible focus, Escape to close/cancel, and live announcements for success or failure.</li>
+          </ul>
+        </article>
+
+        <article class="panel full">
+          <h2>Implementation Changes</h2>
+          <ol class="implementation-checklist">
+            <li>
+              <label><input type="checkbox" checked disabled /><span>Add a transactional migration for <code>recurring_transactions</code>, including ledger/account/category foreign keys, <code>stopped_at</code>, <code>revision</code>, cadence fields, and transaction fields.</span></label>
+            </li>
+            <li>
+              <label><input type="checkbox" checked disabled /><span>Add checks for rule kind, interval unit, positive interval, anchor range, boolean flags, and valid regular-versus-transfer field combinations.</span></label>
+            </li>
+            <li>
+              <label><input type="checkbox" checked disabled /><span>Add due and dependency indexes for ledger/next date, source account, destination account, and category.</span></label>
+            </li>
+            <li>
+              <label><input type="checkbox" checked disabled /><span>Add <code>recurring_occurrences</code> with a non-null ledger and rule reference plus unique <code>(recurring_transaction_id, scheduled_date)</code>.</span></label>
+            </li>
+            <li>
+              <label><input type="checkbox" checked disabled /><span>Add nullable <code>transactions.recurring_occurrence_id</code> with its foreign key and index; allow both sides of one transfer pair to share it.</span></label>
+            </li>
+            <li>
+              <label><input type="checkbox" checked disabled /><span>Run migrations on a restored backup before promotion and test restoration from both pre-recurring and current-schema backups.</span></label>
+            </li>
+            <li>
+              <label><input type="checkbox" checked disabled /><span>Add recurrence enums, DTOs, repositories, optimistic revision updates, and anchor-based date calculation using an injectable OS-local clock.</span></label>
+            </li>
+            <li>
+              <label><input type="checkbox" checked disabled /><span>Refactor regular transaction creation into a reusable in-transaction materializer and align tracking-account budget impact with the financial-domain rules.</span></label>
+            </li>
+            <li>
+              <label><input type="checkbox" checked disabled /><span>Refactor transfer creation into a reusable in-transaction materializer; preserve derived type/category/budget behavior and propagate recalculation errors.</span></label>
+            </li>
+            <li>
+              <label><input type="checkbox" checked disabled /><span>Implement atomic recurring save for future starts, due starts, and enabling recurrence on an existing regular transaction or transfer pair without duplication.</span></label>
+            </li>
+            <li>
+              <label><input type="checkbox" checked disabled /><span>Implement <code>materialize_due_recurring_transactions(ledger_id)</code>; compute today in Rust and return generated count, blocked/failed rules, and <code>has_more_due</code>.</span></label>
+            </li>
+            <li>
+              <label><input type="checkbox" checked disabled /><span>Process due rules by next date and rule ID, materialize each rule atomically with batched recalculation, isolate failures, and enforce the global cap of 100.</span></label>
+            </li>
+            <li>
+              <label><input type="checkbox" checked disabled /><span>Make occurrence inserts, generated transactions or pairs, <code>next_date</code> advancement, and batched derived recalculation one atomic rule operation.</span></label>
+            </li>
+            <li>
+              <label><input type="checkbox" checked disabled /><span>Make manual early entry reuse the due-sweep validation, occurrence identity, transfer generation, atomicity, and duplicate checks.</span></label>
+            </li>
+            <li>
+              <label><input type="checkbox" checked disabled /><span>Start every generated regular transaction and both sides of every generated transfer uncleared.</span></label>
+            </li>
+            <li>
+              <label><input type="checkbox" checked disabled /><span>Carry occurrence lineage through generated regular-to-transfer and transfer-to-regular conversions; prohibit changing a recurring rule's kind.</span></label>
+            </li>
+            <li>
+              <label><input type="checkbox" checked disabled /><span>Implement Stop recurring by setting <code>stopped_at</code>; retain rules, occurrences, and generated history until ledger deletion.</span></label>
+            </li>
+            <li>
+              <label><input type="checkbox" checked disabled /><span>Match eligible CSV rows to a unique uncleared generated transaction before inserting; import ambiguous or unmatched rows separately without merging them automatically.</span></label>
+            </li>
+            <li>
+              <label><input type="checkbox" checked disabled /><span>Update category deletion counts and copy, and move regular recurring-rule references with transactions and budget assignments.</span></label>
+            </li>
+            <li>
+              <label><input type="checkbox" checked disabled /><span>Skip materialization without advancing when a source or destination account is closed; expose the blocked rule to the UI.</span></label>
+            </li>
+            <li>
+              <label><input type="checkbox" checked disabled /><span>Add Tauri commands for create, update, stop, list/project, enter early, and due sweep, plus one consolidated materialization event/result.</span></label>
+            </li>
+            <li>
+              <label><input type="checkbox" checked disabled /><span>Add separate TypeScript types for recurring rules, projected rows, and materialization results; keep persistence-only occurrences internal.</span></label>
+            </li>
+            <li>
+              <label><input type="checkbox" checked disabled /><span>Add Native API wrappers, deterministic mock fixtures and handlers, React Query hooks, and cache invalidation after recurring/account/category changes.</span></label>
+            </li>
+            <li>
+              <label><input type="checkbox" checked disabled /><span>Add one lifecycle coordinator for active-ledger load, focus or visibility return, and local-midnight rollover.</span></label>
+            </li>
+            <li>
+              <label><input type="checkbox" checked disabled /><span>Add real recurrence controls to the transaction date editor with cadence summary and a three-date preview.</span></label>
+            </li>
+            <li>
+              <label><input type="checkbox" checked disabled /><span>Add a separate non-selectable projected-row group; exclude it from filters, balances, budgets, clearing, reconciliation, reports, and bulk actions.</span></label>
+            </li>
+            <li>
+              <label><input type="checkbox" checked disabled /><span>Add loading, retry, blocked-account, catch-up warning, preserved-input, keyboard, focus, and announcement states.</span></label>
+            </li>
+            <li>
+              <label><input type="checkbox" checked disabled /><span>Test schema constraints, migrations, backup upgrades, cadence edges, OS-local date boundaries, and stale-revision conflicts.</span></label>
+            </li>
+            <li>
+              <label><input type="checkbox" checked disabled /><span>Test idempotency, atomic rollback, occurrence integrity, deterministic catch-up, safety cap, blocked/failed rules, and derived recalculation.</span></label>
+            </li>
+            <li>
+              <label><input type="checkbox" checked disabled /><span>Test recurring transfers across account-type combinations, conversion lineage, paired occurrence links, and budget impact.</span></label>
+            </li>
+            <li>
+              <label><input type="checkbox" checked disabled /><span>Test import matching, category reassignment, closed/reopened accounts, enabling recurrence without duplication, native mock parity, and projected-row exclusion.</span></label>
+            </li>
+          </ol>
+        </article>
+      </section>
+    </main>
+
+    <script type="module">
+      import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.esm.min.mjs";
+
+      mermaid.initialize({
+        startOnLoad: true,
+        theme: "dark",
+        securityLevel: "loose",
+        themeVariables: {
+          background: "#0f1118",
+          primaryColor: "#171a24",
+          primaryTextColor: "#f5f7fb",
+          primaryBorderColor: "#4b5563",
+          lineColor: "#8b5cf6",
+          secondaryColor: "#111827",
+          tertiaryColor: "#11131b",
+          fontFamily: "Inter, ui-sans-serif, system-ui, sans-serif"
+        }
+      });
+    </script>
+  </body>
+</html>

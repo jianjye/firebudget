@@ -1,0 +1,36 @@
+name: Feature request
+description: Describe a problem FireBudget could solve better.
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Describe the problem and how you work today, not the implementation. The project does not accept code, and code or patches posted here will not be copied into the codebase; see CONTRIBUTING.md in the repository. Do not include real financial data.
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What are you trying to do, and what gets in the way?
+    validations:
+      required: true
+  - type: textarea
+    id: workaround
+    attributes:
+      label: Current workaround
+      description: How do you handle it today, in FireBudget or elsewhere?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed behavior
+      description: What would you like FireBudget to do? Describe what you would see and do, not how to build it.
+    validations:
+      required: true
+  - type: textarea
+    id: who-else
+    attributes:
+      label: Who else it helps
+      description: Optional. Who else would use this, and how often?
+    validations:
+      required: false

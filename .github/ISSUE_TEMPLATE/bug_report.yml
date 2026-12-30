@@ -1,0 +1,74 @@
+name: Bug report
+description: Something in FireBudget does not work as it should.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for reporting a problem. Issues are public: do not include real transactions, account names, statements, exports, backups or database files. Try to reproduce the problem with a sample budget (**New Sample Budget** on the budget list) and describe that instead.
+
+        Security vulnerabilities do not belong here. Follow SECURITY.md in the repository instead.
+  - type: input
+    id: version
+    attributes:
+      label: FireBudget version
+      description: Shown under Version in App Settings (the gear at the top of the budget list).
+      placeholder: "1.0.0"
+    validations:
+      required: true
+  - type: input
+    id: macos
+    attributes:
+      label: macOS version and chip
+      description: From Apple menu > About This Mac.
+      placeholder: "macOS 26.1, M2"
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: Describe the problem. Copy any error message as text.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Start from launching the app.
+      placeholder: |
+        1. Open the sample budget.
+        2. ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+      description: What you expected to happen instead.
+    validations:
+      required: true
+  - type: dropdown
+    id: sample-budget
+    attributes:
+      label: Does it happen with a sample budget?
+      options:
+        - "Yes"
+        - "No, only with my own data"
+        - "I have not tried"
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or screenshots
+      description: Optional. Check them first and remove personal details, account names, amounts and file paths that contain your name. Screenshots of a sample budget are best.
+    validations:
+      required: false
+  - type: checkboxes
+    id: agreements
+    attributes:
+      label: Before you submit
+      options:
+        - label: "This report contains no real financial data, statements or backups."
+          required: true

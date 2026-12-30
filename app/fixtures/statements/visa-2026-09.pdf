@@ -1,0 +1,50 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>
+endobj
+4 0 obj
+<< /Length 671 >>
+stream
+BT
+/F1 11 Tf
+14 TL
+50 780 Td
+(Fake Visa ****0002) Tj T*
+(Statement period: 2026-09-01 to 2026-09-30) Tj T*
+(Currency: USD) Tj T*
+(Balances are shown as card debt: negative means you owe the bank.) Tj T*
+() Tj T*
+(Opening balance                             -1,000.00) Tj T*
+() Tj T*
+(Date    Description                             Amount) Tj T*
+(02 Sep  METRO EATS *ORDER 1123                  -23.40) Tj T*
+(12 Sep  AMAZON MKTPLACE                         -89.99) Tj T*
+(21 Sep  PAYMENT RECEIVED - THANK YOU            500.00) Tj T*
+(28 Sep  SPOTIFY                                 -10.98) Tj T*
+() Tj T*
+(Closing balance                               -624.37) Tj T*
+ET
+endstream
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>
+endobj
+xref
+0 6
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000241 00000 n 
+0000000963 00000 n 
+trailer
+<< /Size 6 /Root 1 0 R >>
+startxref
+1031
+%%EOF

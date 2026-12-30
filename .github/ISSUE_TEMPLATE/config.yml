@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: GitHub Discussions
+    url: https://github.com/jianjye/firebudget/discussions
+    about: Ask questions or discuss loose feature ideas before opening an issue.
+  - name: Security Advisories
+    url: https://github.com/jianjye/firebudget/security/advisories/new
+    about: Report a security vulnerability privately (see SECURITY.md).
