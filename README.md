@@ -48,7 +48,7 @@ The builds are not signed with an Apple Developer ID and not notarized by Apple,
 xattr -cr /Applications/FireBudget.app
 ```
 
-After the first launch it opens normally.
+After the first launch it opens normally. Alternatively, you can [build FireBudget from source](#build-from-source) on your Mac to avoid this macOS warning altogether.
 
 To update, download the newer build and replace the app; FireBudget shows a notice when one is available but installs nothing itself. To remove it, delete the app. Your budgets, backups, exports and MCP settings/token stay in the data folder described under Privacy until you delete that folder; App Settings lists the exact paths. Deleting the folder leaves a few small items behind: interface preferences, budget and account ids, and the search text last typed in each transaction list, in the app's WebKit storage; and, if you turned on agent access, the token copy in your agent's configuration and, if you ran the setup command, in your shell history. Rotate the token in App Settings before removing the app to revoke it.
 
