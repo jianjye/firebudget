@@ -56,6 +56,7 @@ npm run seed:sample
 - The current production target is Apple Silicon macOS only. Do not add Intel or universal build work unless explicitly requested.
 - Before every production `npm run tauri:build`, run `npm run licenses:generate` so bundled third-party notices match the dependencies. It needs `cargo-about` for the Rust crates (`cargo install cargo-about --locked --features cli --version 0.9.2`, the version the committed notices were generated with; the `cli` feature is what builds the `cargo-about` binary) and the npm dev dependencies from `npm ci` (`license-checker-rseidelsohn`) for the npm packages.
 - Release builds are not Developer ID signed or notarized. Do not claim otherwise.
+- `app/scripts/tauri.mjs` defaults `APPLE_SIGNING_IDENTITY="-"` on unsigned macOS `npm run tauri:build` runs to ad-hoc sign and seal the `.app` bundle (avoiding broken linker-signed bundles that fail `codesign --verify` and trigger macOS `"is damaged"` errors on quarantined downloads). Verify built bundles with `codesign --verify --deep --strict --verbose=2 src-tauri/target/release/bundle/macos/FireBudget.app`; set `APPLE_SIGNING_IDENTITY` explicitly to override with a real signing identity.
 
 ## Desktop Architecture
 
