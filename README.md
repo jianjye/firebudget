@@ -39,10 +39,14 @@ The source in this repository can be ahead of the latest release.
 
 Official builds are available from [GitHub Releases](https://github.com/jianjye/firebudget/releases/latest) (and <https://firebudget.org/download>). They run on Apple Silicon Macs only. There are no Intel, Windows or Linux builds.
 
-The builds are not signed with an Apple Developer ID and not notarized by Apple, so macOS blocks the first launch with a warning that it cannot verify the app. To open it once you have decided to trust it:
+The builds are not signed with an Apple Developer ID and not notarized by Apple, so macOS blocks the first launch with a warning that it cannot verify the app (or may say `"FireBudget.app" is damaged and can't be opened` due to the browser quarantine flag). To open it once you have decided to trust it:
 
 - open System Settings > Privacy & Security, scroll down and click Open Anyway next to FireBudget; or
-- on macOS versions that still offer it, Control-click (right-click) the app in Finder and choose Open.
+- if macOS shows *"is damaged and can't be opened"* instead of an Open Anyway option, clear the browser quarantine attribute once in Terminal:
+
+```bash
+xattr -cr /Applications/FireBudget.app
+```
 
 After the first launch it opens normally.
 

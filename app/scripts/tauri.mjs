@@ -16,12 +16,21 @@ const command = path.resolve(
   process.platform === 'win32' ? 'tauri.cmd' : 'tauri',
 )
 
+const env = {
+  ...process.env,
+  FIREBUDGET_ENV: firebudgetEnvironment,
+  VITE_FIREBUDGET_ENV: firebudgetEnvironment,
+}
+
+// Seal Info.plist and bundle resources with an ad-hoc signature on unsigned
+// macOS builds so `codesign --verify` passes (real Developer ID signing can
+// still override APPLE_SIGNING_IDENTITY).
+if (subcommand === 'build' && process.platform === 'darwin' && !env.APPLE_SIGNING_IDENTITY) {
+  env.APPLE_SIGNING_IDENTITY = '-'
+}
+
 const child = spawn(command, args, {
-  env: {
-    ...process.env,
-    FIREBUDGET_ENV: firebudgetEnvironment,
-    VITE_FIREBUDGET_ENV: firebudgetEnvironment,
-  },
+  env,
   stdio: 'inherit',
   shell: false,
 })
