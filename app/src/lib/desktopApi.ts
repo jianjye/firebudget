@@ -127,6 +127,10 @@ export async function appListBackups(): Promise<BackupInfo[]> {
   return invokeCommand('app_list_backups')
 }
 
+export async function appDeleteBackup(backupPath: string): Promise<void> {
+  return invokeCommand('app_delete_backup', { backupPath })
+}
+
 export async function appExportData(ledgerId: string, exportDir?: string): Promise<string> {
   return invokeCommand('app_export_data', { ledgerId, exportDir })
 }

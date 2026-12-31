@@ -436,6 +436,8 @@ export interface AppInfo {
   db_path: string
 }
 
+export type BackupKind = 'manual' | 'automatic'
+
 export interface BackupResult {
   path: string
   size_bytes: number
@@ -447,6 +449,7 @@ export interface BackupInfo {
   created_at: string
   app_version: string
   size_bytes: number
+  kind: BackupKind
 }
 
 export interface StoragePaths {

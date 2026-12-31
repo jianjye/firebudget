@@ -34,8 +34,40 @@ function statusText(status: McpStatus): string {
 
 function snippets(url: string, token: string) {
   return {
-    claude: `claude mcp add --transport http --scope user firebudget ${url} --header "Authorization: Bearer ${token}"`,
     codex: `[mcp_servers.firebudget]\nurl = "${url}"\nhttp_headers = { "Authorization" = "Bearer ${token}" }`,
+    claude: `claude mcp add --transport http --scope user firebudget ${url} --header "Authorization: Bearer ${token}"`,
+    hermes: [
+      'mcp_servers:',
+      '  firebudget:',
+      `    url: "${url}"`,
+      '    headers:',
+      `      Authorization: "Bearer ${token}"`,
+    ].join('\n'),
+    antigravity: JSON.stringify(
+      {
+        mcpServers: {
+          firebudget: {
+            url,
+            headers: {
+              Authorization: `Bearer ${token}`,
+            },
+          },
+        },
+      },
+      null,
+      2,
+    ),
+    dsh: [
+      '- insert:',
+      '  - id: mcp-firebudget',
+      "    name: '@deepseek-ai/dsh-mcp-client'",
+      '    config:',
+      '      serverName: firebudget',
+      '      transport: streamable-http',
+      `      url: ${url}`,
+      '      headers:',
+      `        Authorization: "Bearer ${token}"`,
+    ].join('\n'),
     other: `URL: ${url}\nHeader: Authorization: Bearer ${token}`,
   }
 }
@@ -75,7 +107,7 @@ export function AgentAccessCard() {
     toast.success('Token copied')
   }
 
-  async function copySnippet(kind: 'claude' | 'codex' | 'other') {
+  async function copySnippet(kind: 'codex' | 'claude' | 'hermes' | 'antigravity' | 'dsh' | 'other') {
     if (!status) return
     const value = await resolveToken()
     if (!value) return
@@ -103,7 +135,7 @@ export function AgentAccessCard() {
       <CardHeader>
         <CardTitle className="text-lg text-slate-100">Agent access (MCP)</CardTitle>
         <CardDescription>
-          Let local AI agents like Claude Code and Codex read this budget and import statements while FireBudget is open.
+          Let local AI agents (Codex, Claude Code, Hermes, Antigravity, DeepSeek Harness, and other MCP clients) read this budget and import statements while FireBudget is open.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4 text-sm">
@@ -167,21 +199,15 @@ export function AgentAccessCard() {
                 )}
 
                 {code && (
-                  <Tabs defaultValue="claude">
-                    <TabsList>
-                      <TabsTrigger value="claude">Claude Code</TabsTrigger>
+                  <Tabs defaultValue="codex">
+                    <TabsList className="h-auto max-w-full flex-wrap justify-start">
                       <TabsTrigger value="codex">Codex</TabsTrigger>
+                      <TabsTrigger value="claude">Claude Code</TabsTrigger>
+                      <TabsTrigger value="hermes">Hermes</TabsTrigger>
+                      <TabsTrigger value="antigravity">Antigravity</TabsTrigger>
+                      <TabsTrigger value="dsh">DeepSeek Harness</TabsTrigger>
                       <TabsTrigger value="other">Other</TabsTrigger>
                     </TabsList>
-                    <TabsContent value="claude">
-                      <Snippet
-                        text={code.claude}
-                        onCopy={() => copySnippet('claude')}
-                        caption="Works for the Claude Code CLI and the Claude desktop app's Code tab. Verify with /mcp."
-                        linkLabel="Claude Code MCP docs"
-                        linkUrl="https://code.claude.com/docs/en/mcp"
-                      />
-                    </TabsContent>
                     <TabsContent value="codex">
                       <Snippet
                         text={code.codex}
@@ -191,17 +217,53 @@ export function AgentAccessCard() {
                         linkUrl="https://learn.chatgpt.com/docs/extend/mcp"
                       />
                     </TabsContent>
+                    <TabsContent value="claude">
+                      <Snippet
+                        text={code.claude}
+                        onCopy={() => copySnippet('claude')}
+                        caption="Works for the Claude Code CLI and the Claude desktop app's Code tab. Verify with /mcp."
+                        linkLabel="Claude Code MCP docs"
+                        linkUrl="https://code.claude.com/docs/en/mcp"
+                      />
+                    </TabsContent>
+                    <TabsContent value="hermes">
+                      <Snippet
+                        text={code.hermes}
+                        onCopy={() => copySnippet('hermes')}
+                        caption="Add to ~/.hermes/config.yaml, then run /reload-mcp (or verify with hermes mcp test firebudget)."
+                        linkLabel="Hermes MCP docs"
+                        linkUrl="https://hermesagent.com/docs/user-guide/features/mcp"
+                      />
+                    </TabsContent>
+                    <TabsContent value="antigravity">
+                      <Snippet
+                        text={code.antigravity}
+                        onCopy={() => copySnippet('antigravity')}
+                        caption="Add to ~/.gemini/config/mcp_config.json (under mcpServers)."
+                        linkLabel="Antigravity MCP docs"
+                        linkUrl="https://antigravity.google/docs/mcp"
+                      />
+                    </TabsContent>
+                    <TabsContent value="dsh">
+                      <Snippet
+                        text={code.dsh}
+                        onCopy={() => copySnippet('dsh')}
+                        caption="Add to ~/.dsh/profiles/web/cordis.patch.yml (or your active profile patch file), then restart DeepSeek Harness."
+                        linkLabel="DeepSeek Harness MCP docs"
+                        linkUrl="https://github.com/deepseek-ai/deepseek-harness/tree/master/packages/mcp/mcp-client"
+                      />
+                    </TabsContent>
                     <TabsContent value="other">
-                      <Snippet text={code.other} onCopy={() => copySnippet('other')} />
+                      <Snippet
+                        text={code.other}
+                        onCopy={() => copySnippet('other')}
+                        caption="Use with any MCP client that supports Streamable HTTP and custom headers."
+                      />
                     </TabsContent>
                   </Tabs>
                 )}
               </>
             )}
-
-            <p className="text-xs text-slate-500">
-              Claude Desktop chat, Cowork, and ChatGPT web are not supported yet.
-            </p>
           </>
         )}
       </CardContent>

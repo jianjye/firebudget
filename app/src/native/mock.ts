@@ -51,6 +51,7 @@ import type {
 type MockScenario = 'success' | 'empty' | 'slow'
 
 let mockMcp = { enabled: false, token: 'dev-mock-token' }
+let mockBackups = clone(fixtureBackups)
 
 function mockMcpStatus() {
   return {
@@ -1274,12 +1275,28 @@ async function handleMockInvoke(
       return clone(fixtureStoragePaths)
     case 'app_reset_local_data':
       return undefined
-    case 'app_backup_now':
-      return { path: fixtureBackups[0].path, size_bytes: fixtureBackups[0].size_bytes }
+    case 'app_backup_now': {
+      const ledgerName = (args as { ledgerName?: string } | undefined)?.ledgerName || fixtureLedger.name
+      const created = {
+        path: `/tmp/firebudget-mock-browser/backups/mock-${Date.now()}.firebudget-backup`,
+        ledger_name: ledgerName,
+        created_at: new Date().toISOString(),
+        app_version: fixtureAppInfo.version,
+        size_bytes: 42_000,
+        kind: 'manual' as const,
+      }
+      mockBackups = [created, ...mockBackups]
+      return { path: created.path, size_bytes: created.size_bytes }
+    }
     case 'app_restore_from_backup':
       return undefined
     case 'app_list_backups':
-      return clone(fixtureBackups)
+      return clone(mockBackups)
+    case 'app_delete_backup': {
+      const backupPath = (args as { backupPath?: string } | undefined)?.backupPath
+      mockBackups = mockBackups.filter((item) => item.path !== backupPath)
+      return undefined
+    }
     case 'app_export_data':
       return '/tmp/firebudget-mock-browser/exports/firebudget-export.zip'
     case 'app_export_transactions_csv':

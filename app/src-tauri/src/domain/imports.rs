@@ -29,7 +29,7 @@ fn snapshot_before_import(
     snapshot_dir: &Path,
 ) -> Result<(), AppError> {
     let ledger = ledger_repo::get(conn, ledger_id)?;
-    backup::create_backup_at(conn, &ledger.name, snapshot_dir)?;
+    backup::create_safety_backup_at(conn, &ledger.name, snapshot_dir)?;
     Ok(())
 }
 

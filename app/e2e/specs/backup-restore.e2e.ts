@@ -22,6 +22,7 @@ async function openAppSettings() {
   await browser.keys('ArrowDown')
   await $('//*[@role="menuitem"][normalize-space(.)="App Settings"]').click()
   await expect($('//h1[normalize-space(.)="App Settings"]')).toBeDisplayed()
+  await click('Backups & Data')
 }
 
 async function openBudgetFromList() {

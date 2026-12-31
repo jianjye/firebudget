@@ -1213,13 +1213,32 @@ export const fixtureStoragePaths: StoragePaths = {
   export_dir: '/tmp/firebudget-mock-browser/exports',
 }
 
-export const fixtureBackups: BackupInfo[] = [{
-  path: '/tmp/firebudget-mock-browser/backups/mock-sample.firebudget-backup',
-  ledger_name: fixtureLedger.name,
-  created_at: now,
-  app_version: '0.1.0',
-  size_bytes: 42_000,
-}]
+export const fixtureBackups: BackupInfo[] = [
+  {
+    path: '/tmp/firebudget-mock-browser/backups/mock-sample.firebudget-backup',
+    ledger_name: fixtureLedger.name,
+    created_at: now,
+    app_version: '1.0.0',
+    size_bytes: 42_000,
+    kind: 'manual',
+  },
+  {
+    path: '/tmp/firebudget-mock-browser/backups/mock-auto-1.firebudget-backup',
+    ledger_name: fixtureLedger.name,
+    created_at: new Date(Date.now() - 86_400_000).toISOString(),
+    app_version: '1.0.0',
+    size_bytes: 41_200,
+    kind: 'automatic',
+  },
+  {
+    path: '/tmp/firebudget-mock-browser/backups/mock-auto-2.firebudget-backup',
+    ledger_name: fixtureLedger.name,
+    created_at: new Date(Date.now() - 5 * 86_400_000).toISOString(),
+    app_version: '1.0.0',
+    size_bytes: 39_800,
+    kind: 'automatic',
+  },
+]
 
 export const fixtureUpdateStatus: AppUpdateStatus = {
   status: 'up_to_date',

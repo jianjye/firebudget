@@ -123,6 +123,11 @@ pub fn app_list_backups() -> Result<Vec<backup::BackupInfo>, AppError> {
     backup::list_backups()
 }
 
+#[tauri::command]
+pub fn app_delete_backup(backup_path: String) -> Result<(), AppError> {
+    backup::delete_backup(&backup_path)
+}
+
 fn resolve_export_dir(export_dir: Option<String>) -> Result<String, AppError> {
     match export_dir {
         Some(d) => Ok(d),

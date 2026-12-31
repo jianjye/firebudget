@@ -147,4 +147,4 @@ The code is licensed under the GNU Affero General Public License, version 3 only
 
 The FireBudget name and logo are not covered by that license. If you distribute a modified version, use your own name, icon and application identifier so users can tell it apart from official builds and it does not collide with FireBudget's data directory; [docs/forking.md](docs/forking.md) lists every place to change.
 
-Copyright (C) 2025-2026 Jian Jye
+Copyright (C) 2025-2027 Jian Jye

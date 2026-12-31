@@ -205,7 +205,7 @@ pub fn edit_with_snapshot(
         return Ok(preview);
     }
     let ledger = ledgers::get(conn, ledger_id)?;
-    backup::create_backup_at(conn, &ledger.name, &snapshot_dir()?)?;
+    backup::create_safety_backup_at(conn, &ledger.name, &snapshot_dir()?)?;
     edit_batch(conn, ledger_id, &input)
 }
 

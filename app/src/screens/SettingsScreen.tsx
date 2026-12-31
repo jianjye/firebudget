@@ -1,23 +1,37 @@
 import { useState, type SVGProps } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, RotateCcw } from 'lucide-react'
+import { ArrowLeft, Bot, DatabaseBackup, Info, RotateCcw, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { AgentAccessCard } from '@/components/settings/AgentAccessCard'
 import { Modal } from '@/components/ui/Modal'
 import * as api from '@/lib/desktopApi'
 import { APP_STATE_STORAGE_KEY } from '@/lib/appEnvironment'
+import { cn } from '@/lib/utils'
 import { reloadWindow } from '@/lib/window'
 import { toast } from 'sonner'
 import type { BackupInfo } from '@/types'
+
+type SettingsSection = 'mcp' | 'backups' | 'about'
+type BackupFilter = 'all' | 'manual' | 'automatic'
+
+const NAV_ITEMS: Array<{ id: SettingsSection; label: string; icon: typeof Bot }> = [
+  { id: 'mcp', label: 'Agent Access (MCP)', icon: Bot },
+  { id: 'backups', label: 'Backups & Data', icon: DatabaseBackup },
+  { id: 'about', label: 'Storage & About', icon: Info },
+]
 
 export function AppSettingsScreen() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
 
+  const [section, setSection] = useState<SettingsSection>('mcp')
+  const [backupFilter, setBackupFilter] = useState<BackupFilter>('all')
   const [restoreTarget, setRestoreTarget] = useState<BackupInfo | null>(null)
+  const [deleteTarget, setDeleteTarget] = useState<BackupInfo | null>(null)
   const [showResetConfirm, setShowResetConfirm] = useState(false)
   const [showLicense, setShowLicense] = useState(false)
 
@@ -73,6 +87,25 @@ export function AppSettingsScreen() {
     },
   })
 
+  const deleteBackup = useMutation({
+    mutationFn: (backupPath: string) => api.appDeleteBackup(backupPath),
+    onSuccess: async () => {
+      toast.success('Backup deleted.')
+      setDeleteTarget(null)
+      await backupsQuery.refetch()
+    },
+    onError: (err) => {
+      toast.error(errorMessage(err, 'Failed to delete backup.'))
+    },
+  })
+
+  const allBackups = backupsQuery.data ?? []
+  const manualCount = allBackups.filter((b) => b.kind === 'manual').length
+  const autoCount = allBackups.filter((b) => b.kind === 'automatic').length
+  const visibleBackups = backupFilter === 'all'
+    ? allBackups
+    : allBackups.filter((b) => b.kind === backupFilter)
+
   return (
     <div className="min-h-screen surface-gradient-warm px-6 py-6 lg:px-10 lg:py-8">
       <div className="mx-auto max-w-5xl space-y-6">
@@ -82,7 +115,7 @@ export function AppSettingsScreen() {
               App Settings
             </h1>
             <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-400">
-              Manage desktop storage, backups, and app diagnostics.
+              Manage local AI agent access, backups, storage, and desktop app info.
             </p>
           </div>
           <Button
@@ -96,136 +129,216 @@ export function AppSettingsScreen() {
           </Button>
         </header>
 
-        <div className="space-y-6">
-          <AgentAccessCard />
-
-          <Card className="border-slate-800 bg-slate-900">
-            <CardHeader>
-              <CardTitle className="text-lg text-slate-100">Data tools</CardTitle>
-              <CardDescription>
-                Create full-data backups, restore from existing backups, and reset this desktop install.
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-6">
-              <div className="flex flex-wrap gap-3">
-                <Button
+        <div className="grid gap-6 md:grid-cols-[210px_minmax(0,1fr)]">
+          <nav aria-label="App settings sections" className="flex flex-row gap-1 overflow-x-auto md:flex-col">
+            {NAV_ITEMS.map(({ id, label, icon: Icon }) => {
+              const active = section === id
+              return (
+                <button
+                  key={id}
                   type="button"
-                  variant="outline"
-                  onClick={() => backupNow.mutate()}
-                  disabled={backupNow.isPending}
-                  className="border-slate-800 text-slate-200 hover:bg-slate-800"
+                  aria-current={active ? 'page' : undefined}
+                  onClick={() => setSection(id)}
+                  className={cn(
+                    'flex shrink-0 cursor-pointer items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm font-medium transition-colors',
+                    active
+                      ? 'bg-slate-800 text-slate-50'
+                      : 'text-slate-400 hover:bg-slate-900 hover:text-slate-200',
+                  )}
                 >
-                  <DatabaseArrowUpIcon className="h-4 w-4" />
-                  {backupNow.isPending ? 'Backing up…' : 'Full data backup'}
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => setShowResetConfirm(true)}
-                  disabled={resetLocalData.isPending}
-                  className="border-slate-800 text-slate-200 hover:bg-slate-800"
-                >
-                  <DatabaseXIcon className="h-4 w-4" />
-                  Reset local data
-                </Button>
-              </div>
+                  <Icon className="h-4 w-4 shrink-0" />
+                  <span>{label}</span>
+                </button>
+              )
+            })}
+          </nav>
 
-              <div>
-                <div className="mb-3 flex items-center justify-between">
-                  <h3 className="text-sm font-semibold uppercase tracking-wide text-slate-400">Backups</h3>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    onClick={() => backupsQuery.refetch()}
-                    className="h-8 px-2 text-xs text-slate-400 hover:text-slate-200"
-                  >
-                    Refresh
-                  </Button>
-                </div>
+          <div className="min-w-0 space-y-6">
+            {section === 'mcp' && <AgentAccessCard />}
 
-                {backupsQuery.isLoading ? (
-                  <div className="rounded-lg border border-slate-800 bg-slate-950 p-4 text-sm text-slate-400">
-                    Loading backups…
-                  </div>
-                ) : backupsQuery.data?.length ? (
-                  <div className="space-y-3">
-                    {backupsQuery.data.map((backup) => (
-                      <div key={backup.path} className="rounded-lg border border-slate-800 bg-slate-950 p-4">
-                        <div className="flex flex-wrap items-start justify-between gap-3">
-                          <div>
-                            <div className="text-sm font-medium text-slate-100">{backup.ledger_name}</div>
-                            <div className="mt-1 text-xs text-slate-500">{backup.path}</div>
-                            <div className="mt-2 text-xs text-slate-400">
-                              Created {formatDateTime(backup.created_at)} • {formatBytes(backup.size_bytes)} • app {backup.app_version}
+            {section === 'backups' && (
+              <>
+                <Card className="border-slate-800 bg-slate-900">
+                  <CardHeader>
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div>
+                        <CardTitle className="text-lg text-slate-100">Backups</CardTitle>
+                        <CardDescription className="mt-1">
+                          Automatic safety backups keep the 5 most recent, 1 per day for 7 days, 1 per week for weeks 2–4, and 1 per month for months 2–3. Manual backups are kept until you delete them.
+                        </CardDescription>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          onClick={() => backupNow.mutate()}
+                          disabled={backupNow.isPending}
+                          className="h-8 border-slate-800 text-xs text-slate-200 hover:bg-slate-800"
+                        >
+                          <DatabaseArrowUpIcon className="h-3.5 w-3.5" />
+                          {backupNow.isPending ? 'Backing up…' : 'Full data backup'}
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          onClick={() => backupsQuery.refetch()}
+                          className="h-8 px-2 text-xs text-slate-400 hover:text-slate-200"
+                        >
+                          Refresh
+                        </Button>
+                      </div>
+                    </div>
+                  </CardHeader>
+                  <CardContent className="space-y-4">
+                    <Tabs value={backupFilter} onValueChange={(v) => setBackupFilter(v as BackupFilter)}>
+                      <TabsList>
+                        <TabsTrigger value="all">All ({allBackups.length})</TabsTrigger>
+                        <TabsTrigger value="manual">Manual ({manualCount})</TabsTrigger>
+                        <TabsTrigger value="automatic">Auto ({autoCount})</TabsTrigger>
+                      </TabsList>
+                    </Tabs>
+
+                    {backupsQuery.isLoading ? (
+                      <div className="rounded-lg border border-slate-800 bg-slate-950 p-4 text-sm text-slate-400">
+                        Loading backups…
+                      </div>
+                    ) : allBackups.length === 0 ? (
+                      <div className="rounded-lg border border-slate-800 bg-slate-950 p-4 text-sm text-slate-400">
+                        No backups found yet.
+                      </div>
+                    ) : visibleBackups.length === 0 ? (
+                      <div className="rounded-lg border border-slate-800 bg-slate-950 p-4 text-sm text-slate-400">
+                        {backupFilter === 'manual' ? 'No manual backups yet.' : 'No automatic backups yet.'}
+                      </div>
+                    ) : (
+                      <div className="max-h-[420px] divide-y divide-slate-800 overflow-y-auto rounded-lg border border-slate-800 bg-slate-950">
+                        {visibleBackups.map((backup) => (
+                          <div
+                            key={backup.path}
+                            className="flex flex-wrap items-center justify-between gap-3 px-4 py-3"
+                          >
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-2">
+                                <span className="truncate text-sm font-medium text-slate-100">
+                                  {backup.ledger_name}
+                                </span>
+                                <span
+                                  className={cn(
+                                    'rounded-full border px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide',
+                                    backup.kind === 'automatic'
+                                      ? 'border-slate-800 bg-slate-900 text-slate-400'
+                                      : 'border-slate-700 bg-slate-800 text-slate-200',
+                                  )}
+                                >
+                                  {backup.kind === 'automatic' ? 'Auto' : 'Manual'}
+                                </span>
+                              </div>
+                              <div className="mt-1 text-xs text-slate-400">
+                                Created {formatDateTime(backup.created_at)} • {formatBytes(backup.size_bytes)} • app {backup.app_version}
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-2">
+                              <Button
+                                type="button"
+                                variant="outline"
+                                onClick={() => setRestoreTarget(backup)}
+                                className="h-8 border-slate-800 px-3 text-xs text-slate-200 hover:bg-slate-800"
+                              >
+                                <RotateCcw className="h-3.5 w-3.5" />
+                                Restore
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                onClick={() => setDeleteTarget(backup)}
+                                className="h-8 px-2.5 text-xs text-slate-400 hover:bg-red-950/60 hover:text-red-300"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                                Delete
+                              </Button>
                             </div>
                           </div>
-                          <Button
-                            type="button"
-                            variant="outline"
-                            onClick={() => setRestoreTarget(backup)}
-                            className="h-8 px-3 border-slate-800 text-slate-200 hover:bg-slate-800 text-xs"
-                          >
-                            <RotateCcw className="h-3.5 w-3.5" />
-                            Restore
-                          </Button>
-                        </div>
+                        ))}
                       </div>
-                    ))}
-                  </div>
-                ) : (
-                  <div className="rounded-lg border border-slate-800 bg-slate-950 p-4 text-sm text-slate-400">
-                    No backups found yet.
-                  </div>
-                )}
+                    )}
+                  </CardContent>
+                </Card>
+
+                <Card className="border-red-950/80 bg-slate-900">
+                  <CardHeader>
+                    <CardTitle className="text-sm font-semibold uppercase tracking-wide text-red-400">
+                      Danger zone
+                    </CardTitle>
+                    <CardDescription>
+                      Remove the local desktop database and start with a fresh empty install.
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => setShowResetConfirm(true)}
+                      disabled={resetLocalData.isPending}
+                      className="border-red-900/70 text-red-300 hover:bg-red-950/50 hover:text-red-200"
+                    >
+                      <DatabaseXIcon className="h-4 w-4" />
+                      Reset local data
+                    </Button>
+                  </CardContent>
+                </Card>
+              </>
+            )}
+
+            {section === 'about' && (
+              <div className="space-y-6">
+                <Card className="border-slate-800 bg-slate-900">
+                  <CardHeader>
+                    <CardTitle className="text-sm font-semibold uppercase tracking-wide text-slate-400">
+                      Storage paths
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    <dl className="space-y-3 text-sm">
+                      <PathRow label="Data directory" value={storagePaths?.data_dir} />
+                      <PathRow label="Database" value={storagePaths?.db_path} />
+                      <PathRow label="Backups" value={storagePaths?.backup_dir} />
+                      <PathRow label="Exports" value={storagePaths?.export_dir} />
+                    </dl>
+                  </CardContent>
+                </Card>
+
+                <Card className="border-slate-800 bg-slate-900">
+                  <CardHeader>
+                    <CardTitle className="text-sm font-semibold uppercase tracking-wide text-slate-400">
+                      Desktop app
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    <dl className="space-y-3 text-sm">
+                      <PathRow label="Version" value={appInfo?.version} />
+                      <PathRow label="Environment" value={appInfo?.environment} />
+                      <PathRow label="Identifier" value={appInfo?.identifier} />
+                      <PathRow label="Source code" value="https://github.com/jianjye/firebudget" />
+                    </dl>
+                    <div className="mt-4 space-y-2 border-t border-slate-800 pt-4 text-xs leading-5 text-slate-400">
+                      <p>Copyright (C) 2025-2027 Jian Jye</p>
+                      <p>
+                        FireBudget is free software, licensed under the GNU Affero General Public License
+                        version 3. It comes with no warranty, to the extent permitted by law.
+                      </p>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        onClick={() => setShowLicense(true)}
+                        className="h-8 px-2 text-xs text-slate-400 hover:text-slate-200"
+                      >
+                        View license
+                      </Button>
+                    </div>
+                  </CardContent>
+                </Card>
               </div>
-            </CardContent>
-          </Card>
-
-          <div className="grid gap-4 md:grid-cols-2">
-            <Card className="border-slate-800 bg-slate-900">
-              <CardHeader>
-                <CardTitle className="text-sm font-semibold uppercase tracking-wide text-slate-400">Storage paths</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <dl className="space-y-3 text-sm">
-                  <PathRow label="Data directory" value={storagePaths?.data_dir} />
-                  <PathRow label="Database" value={storagePaths?.db_path} />
-                  <PathRow label="Backups" value={storagePaths?.backup_dir} />
-                  <PathRow label="Exports" value={storagePaths?.export_dir} />
-                </dl>
-              </CardContent>
-            </Card>
-
-            <Card className="border-slate-800 bg-slate-900">
-              <CardHeader>
-                <CardTitle className="text-sm font-semibold uppercase tracking-wide text-slate-400">Desktop app</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <dl className="space-y-3 text-sm">
-                  <PathRow label="Version" value={appInfo?.version} />
-                  <PathRow label="Environment" value={appInfo?.environment} />
-                  <PathRow label="Identifier" value={appInfo?.identifier} />
-                  <PathRow label="Data directory" value={appInfo?.data_dir} />
-                  <PathRow label="Database path" value={appInfo?.db_path} />
-                  <PathRow label="Source code" value="https://github.com/jianjye/firebudget" />
-                </dl>
-                <div className="mt-4 space-y-2 border-t border-slate-800 pt-4 text-xs leading-5 text-slate-400">
-                  <p>Copyright (C) 2025-2026 Jian Jye</p>
-                  <p>
-                    FireBudget is free software, licensed under the GNU Affero General Public License
-                    version 3. It comes with no warranty, to the extent permitted by law.
-                  </p>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    onClick={() => setShowLicense(true)}
-                    className="h-8 px-2 text-xs text-slate-400 hover:text-slate-200"
-                  >
-                    View license
-                  </Button>
-                </div>
-              </CardContent>
-            </Card>
+            )}
           </div>
         </div>
       </div>
@@ -251,6 +364,21 @@ export function AppSettingsScreen() {
           }
         }}
         isRestoring={restoreBackup.isPending}
+      />
+      <DeleteBackupModal
+        backup={deleteTarget}
+        open={!!deleteTarget}
+        onClose={() => {
+          if (!deleteBackup.isPending) {
+            setDeleteTarget(null)
+          }
+        }}
+        onConfirm={() => {
+          if (deleteTarget) {
+            deleteBackup.mutate(deleteTarget.path)
+          }
+        }}
+        isDeleting={deleteBackup.isPending}
       />
     </div>
   )
@@ -372,8 +500,9 @@ function RestoreBackupModal({
           Restoring replaces the current desktop database and reloads the app immediately after success.
         </div>
         <div className="rounded-md border border-slate-800 bg-slate-950 p-3 text-xs text-slate-400">
-          <div>{backup.path}</div>
-          <div className="mt-2">App version in backup: {backup.app_version}</div>
+          <div className="break-all font-mono">{backup.path}</div>
+          <div className="mt-2">Type: {backup.kind === 'automatic' ? 'Automatic' : 'Manual'}</div>
+          <div>App version in backup: {backup.app_version}</div>
           <div>Backup size: {formatBytes(backup.size_bytes)}</div>
         </div>
         <div className="flex justify-end gap-2">
@@ -382,6 +511,54 @@ function RestoreBackupModal({
           </Button>
           <Button type="button" variant="destructive" onClick={onConfirm} disabled={isRestoring}>
             {isRestoring ? 'Restoring…' : 'Restore backup'}
+          </Button>
+        </div>
+      </div>
+    </Modal>
+  )
+}
+
+interface DeleteBackupModalProps {
+  backup: BackupInfo | null
+  open: boolean
+  onClose: () => void
+  onConfirm: () => void
+  isDeleting: boolean
+}
+
+function DeleteBackupModal({
+  backup,
+  open,
+  onClose,
+  onConfirm,
+  isDeleting,
+}: DeleteBackupModalProps) {
+  if (!backup) return null
+
+  return (
+    <Modal open={open} onClose={onClose} title="Delete backup" dismissOnEscape={!isDeleting}>
+      <div className="space-y-4">
+        <p className="text-sm text-slate-400">
+          Permanently delete the {backup.kind === 'automatic' ? 'automatic' : 'manual'} backup for{' '}
+          <span className="text-slate-100">{backup.ledger_name}</span> created{' '}
+          <span className="text-slate-100">{formatDateTime(backup.created_at)}</span>?
+        </p>
+        <div className="rounded-md border border-slate-800 bg-slate-950 p-3 text-xs text-slate-400">
+          <div className="break-all font-mono">{backup.path}</div>
+          <div className="mt-2">Backup size: {formatBytes(backup.size_bytes)}</div>
+        </div>
+        <div className="flex justify-end gap-2">
+          <Button
+            type="button"
+            variant="ghost"
+            onClick={onClose}
+            disabled={isDeleting}
+            className="text-slate-300 hover:bg-slate-800"
+          >
+            Cancel
+          </Button>
+          <Button type="button" variant="destructive" onClick={onConfirm} disabled={isDeleting}>
+            {isDeleting ? 'Deleting…' : 'Delete backup'}
           </Button>
         </div>
       </div>
@@ -398,7 +575,10 @@ function formatBytes(bytes?: number) {
 
 function formatDateTime(value?: string) {
   if (!value) return '—'
-  return new Date(value).toLocaleString()
+  const d = new Date(value)
+  if (Number.isNaN(d.getTime())) return '—'
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
 }
 
 function errorMessage(error: unknown, fallback: string) {

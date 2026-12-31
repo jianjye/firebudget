@@ -84,6 +84,7 @@ pub fn run() {
             commands::app::app_backup_now,
             commands::app::app_restore_from_backup,
             commands::app::app_list_backups,
+            commands::app::app_delete_backup,
             commands::app::app_export_data,
             commands::app::app_export_transactions_csv,
             // Ledgers
@@ -305,7 +306,7 @@ mod security_config_tests {
         assert!(!security.contains_key("dangerousDisableAssetCspModification"));
     }
 
-    // The window may open only the update-notice host and the two MCP
+    // The window may open only the update-notice host and the MCP
     // documentation pages; no paths, no reveal-in-folder, no other URLs.
     #[test]
     fn opener_capability_allows_only_known_https_links() {
@@ -335,6 +336,9 @@ mod security_config_tests {
                 "https://github.com/jianjye/firebudget/releases/*",
                 "https://code.claude.com/docs/en/mcp",
                 "https://learn.chatgpt.com/docs/extend/mcp",
+                "https://hermesagent.com/docs/user-guide/features/mcp",
+                "https://antigravity.google/docs/mcp",
+                "https://github.com/deepseek-ai/deepseek-harness/tree/master/packages/mcp/mcp-client",
             ]
         );
         assert!(opener[0].get("deny").is_none());

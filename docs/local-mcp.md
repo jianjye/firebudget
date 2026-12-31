@@ -4,7 +4,7 @@ Status: Current reference
 Last updated: 2026-11-10
 Applies to: `app/` desktop app
 
-FireBudget can expose your budget to local AI agents (Claude Code, Codex) through the Model Context Protocol. The agent reads a PDF bank or card statement, maps rows to your accounts and categories, and imports them. It can then clear transactions and reconcile an account against the statement's closing balance, undo a wrong import, budget the month, search and summarise spending, and keep payee names consistent.
+FireBudget can expose your budget to local AI agents (Codex, Claude Code, Hermes, Antigravity, DeepSeek Harness, and other MCP clients) through the Model Context Protocol. The agent reads a PDF bank or card statement, maps rows to your accounts and categories, and imports them. It can then clear transactions and reconcile an account against the statement's closing balance, undo a wrong import, budget the month, search and summarise spending, and keep payee names consistent.
 
 FireBudget must be open. The server runs inside the app on `127.0.0.1` only, and it stops when the app quits.
 
@@ -12,17 +12,7 @@ FireBudget must be open. The server runs inside the app on `127.0.0.1` only, and
 
 1. Open Settings and find **Agent access (MCP)**.
 2. Turn on **Allow local AI agents to access this budget**. The status line reads `Running on 127.0.0.1:<port>`. Ports: production `37541`, development `37542`, test mode `37543`. The endpoint path is `/mcp`.
-3. Use the **Claude Code**, **Codex**, or **Other** tab. Reveal the token, or use Copy on the snippet, which fills in the real token.
-
-### Claude Code
-
-Works for the CLI and the Claude desktop app's Code tab. Run in a terminal:
-
-```bash
-claude mcp add --transport http --scope user firebudget http://127.0.0.1:37541/mcp --header "Authorization: Bearer <token>"
-```
-
-Start `claude` and run `/mcp`; `firebudget` should show as connected with 20 tools. See the [Claude Code MCP docs](https://code.claude.com/docs/en/mcp).
+3. Use the **Codex**, **Claude Code**, **Hermes**, **Antigravity**, **DeepSeek Harness**, or **Other** tab. Reveal the token, or use Copy on the snippet, which fills in the real token.
 
 ### Codex
 
@@ -36,9 +26,69 @@ http_headers = { "Authorization" = "Bearer <token>" }
 
 Run `/mcp` to verify. See the [Codex MCP docs](https://learn.chatgpt.com/docs/extend/mcp).
 
+### Claude Code
+
+Works for the CLI and the Claude desktop app's Code tab. Run in a terminal:
+
+```bash
+claude mcp add --transport http --scope user firebudget http://127.0.0.1:37541/mcp --header "Authorization: Bearer <token>"
+```
+
+Start `claude` and run `/mcp`; `firebudget` should show as connected with 20 tools. See the [Claude Code MCP docs](https://code.claude.com/docs/en/mcp).
+
+### Hermes
+
+Add to `~/.hermes/config.yaml`, then run `/reload-mcp` (or verify with `hermes mcp test firebudget`). See the [Hermes MCP docs](https://hermesagent.com/docs/user-guide/features/mcp).
+
+```yaml
+mcp_servers:
+  firebudget:
+    url: "http://127.0.0.1:37541/mcp"
+    headers:
+      Authorization: "Bearer <token>"
+```
+
+### Antigravity
+
+Add to `~/.gemini/config/mcp_config.json` (under `mcpServers`). See the [Antigravity MCP docs](https://antigravity.google/docs/mcp).
+
+```json
+{
+  "mcpServers": {
+    "firebudget": {
+      "url": "http://127.0.0.1:37541/mcp",
+      "headers": {
+        "Authorization": "Bearer <token>"
+      }
+    }
+  }
+}
+```
+
+### DeepSeek Harness
+
+Add to `~/.dsh/profiles/web/cordis.patch.yml` (or your active profile patch file), then restart DeepSeek Harness (`dsh`). See the [DeepSeek Harness MCP docs](https://github.com/deepseek-ai/deepseek-harness/tree/master/packages/mcp/mcp-client).
+
+```yaml
+- insert:
+  - id: mcp-firebudget
+    name: '@deepseek-ai/dsh-mcp-client'
+    config:
+      serverName: firebudget
+      transport: streamable-http
+      url: http://127.0.0.1:37541/mcp
+      headers:
+        Authorization: "Bearer <token>"
+```
+
 ### Other clients
 
-Any client that supports Streamable HTTP with custom headers can use the URL plus the header `Authorization: Bearer <token>`.
+Use with any MCP client that supports Streamable HTTP and custom headers:
+
+```text
+URL: http://127.0.0.1:37541/mcp
+Header: Authorization: Bearer <token>
+```
 
 ### Unsupported clients
 
@@ -125,7 +175,7 @@ Clearing and reconciling:
 - "The Visa statement says I owe 624.37. Reconcile Visa." (money owed on a card is a negative balance; the agent handles the sign)
 - "Reconcile failed with a difference. Find which transactions explain it, but don't change anything until I confirm."
 
-The agent can correct supported transaction fields, move a regular row to another account and delete rows; the instructions tell it to preview these first, and each commit that changes a row takes a backup. It can also undo its own imports. It cannot convert an existing row to or from a transfer directly; fix those in FireBudget. Import, edit, delete, rename and revert safety backups are listed under Settings → Backups.
+The agent can correct supported transaction fields, move a regular row to another account and delete rows; the instructions tell it to preview these first, and each commit that changes a row takes a backup. It can also undo its own imports. It cannot convert an existing row to or from a transfer directly; fix those in FireBudget. Import, edit, delete, rename and revert safety backups are listed under App Settings → Backups & Data.
 
 ## Statement workflow
 
@@ -282,7 +332,7 @@ In Settings, choose **Rotate token** and confirm. The old token stops working im
 
 - **Port conflict:** the status shows `Error: ...` and the app keeps working. Quit whatever holds the port (`lsof -nP -iTCP:37541 -sTCP:LISTEN`) and toggle access off and on.
 - **401 errors:** the token is stale or wrong. Re-copy the snippet, or rotate and re-copy.
-- **Wrong import or edit:** tell the agent to stop. A wrong import can be undone with `revert_import` if nothing changed since; otherwise preview supported corrections or fix unsupported operations in FireBudget (`delete_transactions` and the account moves in `edit_transactions` take a backup first; the tools cannot convert transfers). A snapshot is taken before every accepted committed import, including one that only matches existing rows. Dry runs and rejected commits (`invalid_rows`, `warnings_unacknowledged`, or another error found while checking the rows) take none: FireBudget checks a commit as a dry run first and snapshots only when it will be applied. It is written as `firebudget_<UTC timestamp>.firebudget-backup` in the `backups` folder of the app data directory (for example `~/Library/Application Support/FireBudget/backups/`), the same folder CSV import and the app's backup list use. Restore it from the app's backup features if needed.
+- **Wrong import or edit:** tell the agent to stop. A wrong import can be undone with `revert_import` if nothing changed since; otherwise preview supported corrections or fix unsupported operations in FireBudget (`delete_transactions` and the account moves in `edit_transactions` take a backup first; the tools cannot convert transfers). A snapshot is taken before every accepted committed import, including one that only matches existing rows. Dry runs and rejected commits (`invalid_rows`, `warnings_unacknowledged`, or another error found while checking the rows) take none: FireBudget checks a commit as a dry run first and snapshots only when it will be applied. It is written as `firebudget_<UTC timestamp>.firebudget-backup` in the `backups` folder of the app data directory (for example `~/Library/Application Support/FireBudget/backups/`), the same folder CSV import and the app's backup list use. Automatic safety backups are pruned on a tiered schedule (newest 5, 1 per day for 7 days, 1 per week for weeks 2–4, and 1 per month for months 2–3); manual backups are never pruned automatically. Restore or delete backups from App Settings → Backups & Data.
 - **Agent cannot connect:** confirm FireBudget is open, access is on, and the port in the snippet matches the status line.
 
 ## Verification

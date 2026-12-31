@@ -1,8 +1,9 @@
+use std::collections::HashSet;
 use std::fs;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
-use chrono::Utc;
+use chrono::{DateTime, Datelike, Duration, Utc};
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -14,6 +15,17 @@ use crate::errors::AppError;
 // ---------------------------------------------------------------------------
 // Public types
 // ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BackupKind {
+    Manual,
+    Automatic,
+}
+
+fn default_backup_kind() -> BackupKind {
+    BackupKind::Manual
+}
 
 #[derive(Debug, Serialize)]
 pub struct BackupResult {
@@ -28,6 +40,7 @@ pub struct BackupInfo {
     pub created_at: String,
     pub app_version: String,
     pub size_bytes: u64,
+    pub kind: BackupKind,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -37,6 +50,8 @@ struct BackupManifest {
     created_at: String,
     ledger_name: String,
     checksum: String,
+    #[serde(default = "default_backup_kind")]
+    kind: BackupKind,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -95,15 +110,34 @@ fn current_schema_version(conn: &Connection) -> Result<i64, AppError> {
 
 pub fn create_backup(conn: &Connection, ledger_name: &str) -> Result<BackupResult, AppError> {
     let dir = backups_dir()?;
-    create_backup_at(conn, ledger_name, &dir)
+    create_backup_with_kind_at(conn, ledger_name, &dir, BackupKind::Manual)
 }
 
-/// Testable variant: writes the backup into an explicit directory. Production
-/// code calls `create_backup`, which resolves the default user-profile path.
+/// Testable variant: writes a manual backup into an explicit directory.
+/// Production code calls `create_backup`, which resolves the default user-profile path.
+#[cfg(test)]
 pub(crate) fn create_backup_at(
     conn: &Connection,
     ledger_name: &str,
     backup_dir: &Path,
+) -> Result<BackupResult, AppError> {
+    create_backup_with_kind_at(conn, ledger_name, backup_dir, BackupKind::Manual)
+}
+
+/// Creates an automatic safety backup and runs best-effort tiered retention pruning.
+pub(crate) fn create_safety_backup_at(
+    conn: &Connection,
+    ledger_name: &str,
+    backup_dir: &Path,
+) -> Result<BackupResult, AppError> {
+    create_backup_with_kind_at(conn, ledger_name, backup_dir, BackupKind::Automatic)
+}
+
+pub(crate) fn create_backup_with_kind_at(
+    conn: &Connection,
+    ledger_name: &str,
+    backup_dir: &Path,
+    kind: BackupKind,
 ) -> Result<BackupResult, AppError> {
     fs::create_dir_all(backup_dir)
         .map_err(|e| AppError::StorageError(format!("Failed to create backup dir: {e}")))?;
@@ -132,6 +166,7 @@ pub(crate) fn create_backup_at(
         created_at: Utc::now().to_rfc3339(),
         ledger_name: ledger_name.to_string(),
         checksum,
+        kind,
     };
 
     let manifest_json = serde_json::to_string_pretty(&manifest)
@@ -172,10 +207,135 @@ pub(crate) fn create_backup_at(
 
     let size_bytes = fs::metadata(&backup_path).map(|m| m.len()).unwrap_or(0);
 
+    if kind == BackupKind::Automatic {
+        let _ = prune_automatic_backups_in(backup_dir, Utc::now(), Some(&backup_path));
+    }
+
     Ok(BackupResult {
         path: backup_path.to_string_lossy().to_string(),
         size_bytes,
     })
+}
+
+const AUTO_BACKUP_KEEP_RECENT: usize = 5;
+const AUTO_BACKUP_DAILY_DAYS: i64 = 7;
+const AUTO_BACKUP_WEEKLY_DAYS: i64 = 28;
+const AUTO_BACKUP_MONTHLY_DAYS: i64 = 90;
+
+/// Prunes automatic safety backups in `backup_dir` using tiered retention:
+/// - Always keep `protected_path` (if provided) and the 5 newest automatic backups.
+/// - Age <= 7 days: keep 1 (newest) per UTC calendar day.
+/// - Age 8..=28 days: keep 1 (newest) per ISO week.
+/// - Age 29..=90 days: keep 1 (newest) per calendar month.
+/// - Older than 90 days: prune.
+/// Manual backups (including legacy backups without a `kind` field) are never pruned.
+pub(crate) fn prune_automatic_backups_in(
+    backup_dir: &Path,
+    now: DateTime<Utc>,
+    protected_path: Option<&Path>,
+) -> Result<usize, AppError> {
+    let entries = fs::read_dir(backup_dir)
+        .map_err(|e| AppError::StorageError(format!("Failed to read backups dir: {e}")))?;
+
+    let protected_canon = protected_path.and_then(|p| fs::canonicalize(p).ok());
+
+    let mut auto_backups: Vec<(DateTime<Utc>, PathBuf)> = Vec::new();
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let ext = path.extension().and_then(|e| e.to_str()).unwrap_or_default();
+        if ext != BACKUP_EXTENSION {
+            continue;
+        }
+        let Ok(manifest) = read_manifest_from_zip(&path) else {
+            continue;
+        };
+        if manifest.kind != BackupKind::Automatic {
+            continue;
+        }
+        let Ok(parsed) = DateTime::parse_from_rfc3339(&manifest.created_at) else {
+            // Keep backups with unparseable timestamps rather than risking data loss.
+            continue;
+        };
+        auto_backups.push((parsed.with_timezone(&Utc), path));
+    }
+
+    // Sort newest first; break timestamp ties deterministically by path descending.
+    auto_backups.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| b.1.cmp(&a.1)));
+
+    let mut kept_days: HashSet<chrono::NaiveDate> = HashSet::new();
+    let mut kept_weeks: HashSet<(i32, u32)> = HashSet::new();
+    let mut kept_months: HashSet<(i32, u32)> = HashSet::new();
+    let mut deleted = 0usize;
+
+    for (idx, (ts, path)) in auto_backups.into_iter().enumerate() {
+        let is_protected = protected_path.is_some_and(|p| p == path)
+            || protected_canon
+                .as_ref()
+                .is_some_and(|pc| fs::canonicalize(&path).ok().as_ref() == Some(pc));
+
+        let age = now.signed_duration_since(ts);
+        let mut keep = is_protected || idx < AUTO_BACKUP_KEEP_RECENT;
+
+        if age <= Duration::days(AUTO_BACKUP_DAILY_DAYS) {
+            if kept_days.insert(ts.date_naive()) {
+                keep = true;
+            }
+        } else if age <= Duration::days(AUTO_BACKUP_WEEKLY_DAYS) {
+            let iso = ts.iso_week();
+            if kept_weeks.insert((iso.year(), iso.week())) {
+                keep = true;
+            }
+        } else if age <= Duration::days(AUTO_BACKUP_MONTHLY_DAYS) {
+            if kept_months.insert((ts.year(), ts.month())) {
+                keep = true;
+            }
+        }
+
+        if !keep && fs::remove_file(&path).is_ok() {
+            deleted += 1;
+        }
+    }
+
+    Ok(deleted)
+}
+
+pub fn delete_backup(backup_path: &str) -> Result<(), AppError> {
+    let dir = backups_dir()?;
+    delete_backup_in(backup_path, &dir)
+}
+
+pub(crate) fn delete_backup_in(backup_path: &str, backup_dir: &Path) -> Result<(), AppError> {
+    let target = Path::new(backup_path);
+    if !target.exists() {
+        return Err(AppError::not_found(format!(
+            "Backup file not found: {backup_path}"
+        )));
+    }
+
+    let ext = target
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or_default();
+    if ext != BACKUP_EXTENSION {
+        return Err(AppError::validation(
+            "Only FireBudget backup files can be deleted".to_string(),
+        ));
+    }
+
+    let canonical_dir = fs::canonicalize(backup_dir)
+        .map_err(|e| AppError::StorageError(format!("Failed to resolve backups dir: {e}")))?;
+    let canonical_target = fs::canonicalize(target)
+        .map_err(|e| AppError::StorageError(format!("Failed to resolve backup path: {e}")))?;
+
+    if canonical_target.parent() != Some(canonical_dir.as_path()) {
+        return Err(AppError::validation(
+            "Backup path must be inside the backups directory".to_string(),
+        ));
+    }
+
+    fs::remove_file(&canonical_target)
+        .map_err(|e| AppError::StorageError(format!("Failed to delete backup: {e}")))?;
+    Ok(())
 }
 
 /// Create a temp directory inside `parent`. Returns the path.
@@ -258,6 +418,7 @@ fn list_backups_in(backup_dir: &Path) -> Result<Vec<BackupInfo>, AppError> {
                     created_at: manifest.created_at,
                     app_version: manifest.app_version,
                     size_bytes,
+                    kind: manifest.kind,
                 });
             }
             Err(_) => {
@@ -1280,5 +1441,195 @@ mod tests {
             "archive should contain budget_rows.csv (spec-required name), got {names:?}"
         );
         assert!(!names.contains(&"budgets.csv".to_string()));
+    }
+
+    fn write_synthetic_backup(
+        backup_dir: &Path,
+        filename: &str,
+        created_at: &str,
+        kind_field: Option<&str>,
+    ) -> PathBuf {
+        fs::create_dir_all(backup_dir).unwrap();
+        let path = backup_dir.join(filename);
+        let file = fs::File::create(&path).unwrap();
+        let mut zip_writer = zip::ZipWriter::new(file);
+        let options = zip::write::SimpleFileOptions::default();
+
+        let manifest_json = match kind_field {
+            Some(kind) => format!(
+                r#"{{"app_version":"1.0.0","schema_version":1,"created_at":"{created_at}","ledger_name":"Test","checksum":"abc","kind":"{kind}"}}"#
+            ),
+            None => format!(
+                r#"{{"app_version":"1.0.0","schema_version":1,"created_at":"{created_at}","ledger_name":"Test","checksum":"abc"}}"#
+            ),
+        };
+        zip_writer.start_file(MANIFEST_FILENAME, options).unwrap();
+        zip_writer.write_all(manifest_json.as_bytes()).unwrap();
+        zip_writer.finish().unwrap();
+        path
+    }
+
+    #[test]
+    fn test_legacy_manifest_defaults_to_manual_and_is_never_pruned() {
+        let tmp = tempfile::tempdir().unwrap();
+        let backup_dir = tmp.path().join("backups");
+        let now = DateTime::parse_from_rfc3339("2026-12-31T12:00:00Z")
+            .unwrap()
+            .with_timezone(&Utc);
+
+        let legacy = write_synthetic_backup(
+            &backup_dir,
+            "legacy.firebudget-backup",
+            "2025-01-01T00:00:00Z",
+            None,
+        );
+        let manual = write_synthetic_backup(
+            &backup_dir,
+            "manual-old.firebudget-backup",
+            "2025-02-01T00:00:00Z",
+            Some("manual"),
+        );
+
+        let listed = list_backups_in(&backup_dir).unwrap();
+        assert_eq!(listed.len(), 2);
+        assert!(listed.iter().all(|b| b.kind == BackupKind::Manual));
+
+        let deleted = prune_automatic_backups_in(&backup_dir, now, None).unwrap();
+        assert_eq!(deleted, 0);
+        assert!(legacy.exists());
+        assert!(manual.exists());
+    }
+
+    #[test]
+    fn test_tiered_automatic_backup_pruning() {
+        let tmp = tempfile::tempdir().unwrap();
+        let backup_dir = tmp.path().join("backups");
+        let now = DateTime::parse_from_rfc3339("2026-12-31T12:00:00Z")
+            .unwrap()
+            .with_timezone(&Utc);
+
+        // Burst of 12 backups today (newest 5 should be kept; remaining 7 from today pruned).
+        let mut today_paths = Vec::new();
+        for minute in 0..12 {
+            let ts = now - Duration::minutes(minute);
+            let p = write_synthetic_backup(
+                &backup_dir,
+                &format!("today_{minute:02}.firebudget-backup"),
+                &ts.to_rfc3339(),
+                Some("automatic"),
+            );
+            today_paths.push(p);
+        }
+
+        // 2 backups on day -3 (only newest kept).
+        let d3_new = write_synthetic_backup(
+            &backup_dir,
+            "d3_new.firebudget-backup",
+            &(now - Duration::days(3)).to_rfc3339(),
+            Some("automatic"),
+        );
+        let d3_old = write_synthetic_backup(
+            &backup_dir,
+            "d3_old.firebudget-backup",
+            &(now - Duration::days(3) - Duration::hours(2)).to_rfc3339(),
+            Some("automatic"),
+        );
+
+        // 2 backups in week -2 (days 14 and 15, same ISO week: Dec 17 & Dec 16, 2026 -> Thu & Wed).
+        let w2_new = write_synthetic_backup(
+            &backup_dir,
+            "w2_new.firebudget-backup",
+            "2026-12-17T12:00:00Z",
+            Some("automatic"),
+        );
+        let w2_old = write_synthetic_backup(
+            &backup_dir,
+            "w2_old.firebudget-backup",
+            "2026-12-16T12:00:00Z",
+            Some("automatic"),
+        );
+
+        // 2 backups in Nov 2026 (within 29..=90 days: only newest kept).
+        let m2_new = write_synthetic_backup(
+            &backup_dir,
+            "m2_new.firebudget-backup",
+            "2026-11-20T12:00:00Z",
+            Some("automatic"),
+        );
+        let m2_old = write_synthetic_backup(
+            &backup_dir,
+            "m2_old.firebudget-backup",
+            "2026-11-05T12:00:00Z",
+            Some("automatic"),
+        );
+
+        // 1 backup > 90 days old (deleted) and 1 > 90 days old that is protected (kept).
+        let expired = write_synthetic_backup(
+            &backup_dir,
+            "expired.firebudget-backup",
+            "2026-08-01T12:00:00Z",
+            Some("automatic"),
+        );
+        let protected = write_synthetic_backup(
+            &backup_dir,
+            "protected.firebudget-backup",
+            "2026-07-01T12:00:00Z",
+            Some("automatic"),
+        );
+
+        let deleted = prune_automatic_backups_in(&backup_dir, now, Some(&protected)).unwrap();
+        // Deleted: 7 from today + d3_old + w2_old + m2_old + expired = 11.
+        assert_eq!(deleted, 11);
+
+        for (i, p) in today_paths.iter().enumerate() {
+            assert_eq!(p.exists(), i < 5, "today backup {i}");
+        }
+        assert!(d3_new.exists());
+        assert!(!d3_old.exists());
+        assert!(w2_new.exists());
+        assert!(!w2_old.exists());
+        assert!(m2_new.exists());
+        assert!(!m2_old.exists());
+        assert!(!expired.exists());
+        assert!(protected.exists());
+    }
+
+    #[test]
+    fn test_delete_backup_in_validates_path_and_deletes() {
+        let tmp = tempfile::tempdir().unwrap();
+        let backup_dir = tmp.path().join("backups");
+        let valid = write_synthetic_backup(
+            &backup_dir,
+            "ok.firebudget-backup",
+            "2026-12-31T12:00:00Z",
+            Some("manual"),
+        );
+        let outside = tmp.path().join("outside.firebudget-backup");
+        fs::write(&outside, b"nope").unwrap();
+        let wrong_ext = backup_dir.join("notes.txt");
+        fs::write(&wrong_ext, b"nope").unwrap();
+
+        assert!(matches!(
+            delete_backup_in(outside.to_str().unwrap(), &backup_dir),
+            Err(AppError::Validation { .. })
+        ));
+        assert!(outside.exists());
+
+        assert!(matches!(
+            delete_backup_in(wrong_ext.to_str().unwrap(), &backup_dir),
+            Err(AppError::Validation { .. })
+        ));
+        assert!(wrong_ext.exists());
+
+        assert!(matches!(
+            delete_backup_in(
+                backup_dir.join("missing.firebudget-backup").to_str().unwrap(),
+                &backup_dir
+            ),
+            Err(AppError::NotFound(_))
+        ));
+
+        delete_backup_in(valid.to_str().unwrap(), &backup_dir).unwrap();
+        assert!(!valid.exists());
     }
 }

@@ -43,11 +43,35 @@ describe('AgentAccessCard', () => {
     renderWithQuery(<AgentAccessCard />)
     expect(await screen.findByText(/•{8}/)).toBeInTheDocument()
     expect(screen.queryByText(/secret-token-123/)).not.toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: /^codex$/i })).toHaveAttribute('data-state', 'active')
+
     await userEvent.click(screen.getByRole('button', { name: /reveal/i }))
     expect((await screen.findAllByText(/secret-token-123/)).length).toBeGreaterThan(0)
-    expect(screen.getByText(/claude mcp add --transport http --scope user firebudget http:\/\/127\.0\.0\.1:37542\/mcp/)).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('tab', { name: /codex/i }))
     expect(screen.getByText(/\[mcp_servers\.firebudget\]/)).toBeInTheDocument()
+    expect(screen.getByText(/http_headers = \{ "Authorization" = "Bearer secret-token-123" \}/)).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('tab', { name: /claude code/i }))
+    expect(
+      screen.getByText(
+        /claude mcp add --transport http --scope user firebudget http:\/\/127\.0\.0\.1:37542\/mcp --header "Authorization: Bearer secret-token-123"/,
+      ),
+    ).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('tab', { name: /hermes/i }))
+    expect(screen.getByText(/mcp_servers:/)).toBeInTheDocument()
+    expect(screen.getByText(/Authorization: "Bearer secret-token-123"/)).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('tab', { name: /antigravity/i }))
+    expect(screen.getByText(/"mcpServers":/)).toBeInTheDocument()
+    expect(screen.getByText(/"Authorization": "Bearer secret-token-123"/)).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('tab', { name: /deepseek harness/i }))
+    expect(screen.getByText(/@deepseek-ai\/dsh-mcp-client/)).toBeInTheDocument()
+    expect(screen.getByText(/Authorization: "Bearer secret-token-123"/)).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('tab', { name: /^other$/i }))
+    expect(screen.getByText(/URL: http:\/\/127\.0\.0\.1:37542\/mcp/)).toBeInTheDocument()
+    expect(screen.getByText(/Header: Authorization: Bearer secret-token-123/)).toBeInTheDocument()
   })
 
   it('prompts to turn on access when no token exists yet', async () => {
@@ -69,9 +93,23 @@ describe('AgentAccessCard', () => {
     await waitFor(() => expect(rotated).toBe(1))
   })
 
-  it('names unsupported clients', async () => {
-    mockInvoke('mcp_status', () => off)
+  it('renders MCP docs links for each harness and omits the unsupported-clients footer', async () => {
+    mockInvoke('mcp_status', () => running)
     renderWithQuery(<AgentAccessCard />)
-    expect(await screen.findByText(/claude desktop chat, cowork, and chatgpt web are not supported yet/i)).toBeInTheDocument()
+
+    expect(await screen.findByRole('button', { name: /codex mcp docs/i })).toBeInTheDocument()
+    expect(screen.queryByText(/claude desktop chat, cowork, and chatgpt web are not supported yet/i)).not.toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('tab', { name: /claude code/i }))
+    expect(screen.getByRole('button', { name: /claude code mcp docs/i })).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('tab', { name: /hermes/i }))
+    expect(screen.getByRole('button', { name: /hermes mcp docs/i })).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('tab', { name: /antigravity/i }))
+    expect(screen.getByRole('button', { name: /antigravity mcp docs/i })).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('tab', { name: /deepseek harness/i }))
+    expect(screen.getByRole('button', { name: /deepseek harness mcp docs/i })).toBeInTheDocument()
   })
 })
